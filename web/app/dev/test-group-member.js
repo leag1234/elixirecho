@@ -264,6 +264,14 @@ try {
   await shot("10-handover-left");
   check(true, "Alice's conversation: 'Vous avez confié le groupe à Bobby', then 'Vous avez quitté ce groupe'");
 
+  // (f) Contacts: the room kept at the bottom for the "Write" button follows the last list only, not each one.
+  await ev(`window.echoBack(), 1`); await ev(`window.echoBack(), 1`);
+  await wait(`!!document.querySelector(".tabbar")`, "the list, for Contacts");
+  await clickText(".tabbar button", /Contacts/);
+  await wait(`!!document.getElementById("contacts-results")?.querySelector(".list")`, "the Contacts tab");
+  const pads = await ev(`[...document.querySelectorAll("#contacts-results > .list")].map((l) => parseFloat(getComputedStyle(l).paddingBottom))`);
+  check(pads.length >= 1 && pads.slice(0, -1).every((x) => x <= 16) && pads.at(-1) >= 80, `Contacts: no big gap between sections (bottom room ${pads.join(", ")} px: the last list only)`);
+  await shot("11-contacts");
   console.log("\nGROUP MEMBER OK");
   await done(0);
 } catch (e) {

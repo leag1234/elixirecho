@@ -723,7 +723,7 @@ export class Calls {
     if (m.k === "leave") {
       c.unreachable.delete(sender.key);
       const r = c.relayed.get(sender.key);
-      if (r) { c.relayed.delete(sender.key); this.sendDc(c.peers.get(r.via), { t: "drop", k: sender.key }); }
+      if (r) { c.relayed.delete(sender.key); this.sendDc(c.peers.get(r.via), { t: "drop", k: sender.key }); this.onChange(); } // their tile goes (dropPeer below knows no connection to them)
       this.dropPeer(c, sender.key);
       // Joining, and the last one known in the call has left (the caller gave up): nobody to connect to.
       const o = this.ongoing.get(conv.id);

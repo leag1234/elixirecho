@@ -28,7 +28,7 @@ A personal project by [Gaël Duval](https://gaelduval.com).
 MD
 cd "$WORK"
 git add -A
-git -c user.name="$(git -C "$OLDPWD" config user.name 2>/dev/null || echo Echo)" commit -q -m "Echo web app${HASH:+ (code $HASH)}" || { echo "nothing to publish"; exit 0; }
+git -c user.name="Gaël Duval" -c user.email="leag1234@users.noreply.github.com" commit -q -m "Echo web app${HASH:+ (code $HASH)}" || { echo "nothing to publish"; exit 0; }
 git branch -M main
 git push -q origin main
 echo "published to $REMOTE"

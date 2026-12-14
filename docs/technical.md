@@ -261,8 +261,12 @@ the front camera) or "Choose a photo". Received, it must be a PNG in base64 of
 **Replying.** Swiping a message to the right (touch) answers it, as does "Reply" next to the message under
 the mouse (a computer) or in the menu of a long press; the reply carries `re` and shows the quote.
 
-**Editing and deleting.** The menu of a message (long press; on a computer, right click or "⋯" next to the
-message under the mouse) offers, for one's own message once sent, "Edit" and "Delete"; for someone
+**The menu of a message** (long press, or a tap beside it; on a computer, right click or "⋯" next to the
+message under the mouse) is a small card next to the message itself: below it, or above it when there is
+no room, on its side (ours on the right), the screen dimmed around the message; a tap beside closes it.
+It holds the reactions, then Reply, Copy, Forward, Share, Write privately (groups), Edit, Delete.
+
+**Editing and deleting.** The menu of a message offers, for one's own message once sent, "Edit" and "Delete"; for someone
 else's, "Delete" only. Edit puts the text (or the caption) back in the field under an "Editing message"
 bar; what was being typed waits aside and comes back once the edit is sent or given up (✕ or Escape).
 Sending makes an `edit`: the bubble says "edited" everywhere. Polls and locations are not edited, and a

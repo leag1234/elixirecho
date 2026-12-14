@@ -61,7 +61,7 @@ try {
   };
   // EDIT_SHOTS=<folder>: screenshots of the edit bar, the menu and the deleted lines.
   const SHOTS = Deno.env.get("EDIT_SHOTS");
-  const shot = async (name) => { if (!SHOTS) return; const r = await send("Page.captureScreenshot", { format: "png" }); await Deno.writeFile(`${SHOTS}/${name}.png`, Uint8Array.from(atob(r.data), (c) => c.charCodeAt(0))); };
+  const shot = async (name) => { if (!SHOTS) return; await sleep(600); const r = await send("Page.captureScreenshot", { format: "png" }); await Deno.writeFile(`${SHOTS}/${name}.png`, Uint8Array.from(atob(r.data), (c) => c.charCodeAt(0))); };
   const tap = (label) => ev(`[...document.querySelectorAll(".sheet button")].find((b) => b.textContent.trim() === ${JSON.stringify(label)}).click(), 1`);
 
   // 1. Bob edits his message; what he was typing waits aside and comes back.

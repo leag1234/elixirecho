@@ -84,6 +84,8 @@ try {
     await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     await sleep(400);
   };
+  // A tap beside the menu closes it (not within 0.7 s of opening: that is the finger lifting).
+  const closeMenu = async () => { await sleep(800); await ev(`document.querySelector(".msg-menu-backdrop").click(), 1`); await wait(`!document.querySelector(".msg-menu")`, "the menu closed"); };
   const rect = (sel) => ev(`(() => { const r = ${sel}.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })()`);
   const [bl, bt, br, bb] = await rect(bubbleWith("Regarde"));
   await tap(bl + 12, bt + 10); // on the bubble: nothing
@@ -91,15 +93,20 @@ try {
   await tap(Math.min(br + 40, 380), (bt + bb) / 2); // beside it (a message from Alice: on its right)
   await wait(`!!document.querySelector(".sheet")`, "the actions after a tap beside the message", 3000);
   check(await ev(`[...document.querySelectorAll(".sheet button")].some((b) => b.textContent.trim() === "Transférer")`), "touch: a tap beside a message opens its actions at once");
+  // A small menu next to the message (below it, on its side), inside the screen; the message raised above.
+  const place = await ev(`(() => { const m = document.querySelector(".msg-menu").getBoundingClientRect(), b = ${bubbleWith("Regarde")}.getBoundingClientRect();
+    return { below: m.top >= b.bottom - 1 && m.top - b.bottom < 20, above: m.bottom <= b.top + 1 && b.top - m.bottom < 20, left: Math.abs(m.left - b.left) < 2 || m.left === 8, inside: m.left >= 0 && m.right <= innerWidth && m.top >= 0 && m.bottom <= innerHeight, w: Math.round(m.width), raised: (() => { const sp = document.querySelector(".msg-menu-spot").getBoundingClientRect(); return Math.abs(sp.top - b.top) < 1 && Math.abs(sp.left - b.left) < 1 && Math.abs(sp.width - b.width) < 1 && getComputedStyle(document.querySelector(".msg-menu-backdrop")).backgroundColor === "rgba(0, 0, 0, 0)"; })() }; })()`);
+  check((place.below || place.above) && place.left && place.inside && place.w < 260 && place.raised, `the actions: a small menu (${place.w} px wide) ${place.below ? "below" : "above"} Alice's message, on its side, inside the screen; the screen dimmed around the message, not over it`);
   await shot("0-sidetap");
-  await tapSheet("Annuler");
-  await wait(`!document.querySelector(".sheet")`, "closed");
+  await closeMenu();
   const [ml, mt, , mb] = await rect(bubbleOf("Salut")); // Bob's own message: the space is on its left
   await tap(Math.max(ml - 40, 10), (mt + mb) / 2);
   await wait(`!!document.querySelector(".sheet")`, "the actions after a tap beside one's own message", 3000);
   check(await ev(`[...document.querySelectorAll(".sheet button")].some((b) => b.textContent.trim() === "Modifier")`), "touch: a tap beside one's own message opens its actions (Edit…)");
-  await tapSheet("Annuler");
-  await wait(`!document.querySelector(".sheet")`, "closed");
+  const mineRight = await ev(`Math.abs(document.querySelector(".msg-menu").getBoundingClientRect().right - ${bubbleOf("Salut")}.getBoundingClientRect().right) < 2`);
+  check(mineRight, "on one's own message the menu lines up on the right, with the message");
+  await shot("0-menu-mine");
+  await closeMenu();
   // The zone reaches past the list's edge, which hides it: a sideways drag there must not move the list.
   const y = (bt + bb) / 2;
   await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: 370, y }] });
@@ -107,7 +114,7 @@ try {
   await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await sleep(400);
   check(await ev(`document.querySelector(".messages").scrollLeft === 0 && getComputedStyle(document.querySelector(".messages")).overflowX === "hidden"`), "touch: a sideways drag beside a message does not move the list");
-  if (await ev(`!!document.querySelector(".sheet")`)) { await tapSheet("Annuler"); await wait(`!document.querySelector(".sheet")`, "closed"); }
+  if (await ev(`!!document.querySelector(".msg-menu")`)) await closeMenu();
   await send("Emulation.setEmitTouchEventsForMouse", { enabled: false });
   await send("Emulation.setTouchEmulationEnabled", { enabled: false });
 
@@ -204,6 +211,11 @@ try {
   check(await ev(`window.__confirms === 0 && !!document.getElementById("p-region")`), "Cancel: nothing changes, no browser dialog");
   if (SHOTS) { await ev(`document.getElementById("p-region").scrollIntoView({ block: "center" }), 1`); await sleep(300); await shot("6-settings"); }
 
+  // Data saved with nothing new on screen (receipts, keys…): the screen is not rebuilt, so what the browser
+  // holds there (a computer's mouse hover showing a message's buttons, scrolling) stays: no flicker.
+  await ev(`(() => { window.__rebuilt = 0; const root = document.querySelector("main").parentElement; new MutationObserver((ms) => { if (ms.some((m) => m.target === root)) window.__rebuilt++; }).observe(root, { childList: true }); return 1; })()`);
+  for (let i = 0; i < 3; i++) { await ev(`window.__echo.client.save().then(() => 1)`); await sleep(200); }
+  check(await ev(`window.__rebuilt`) === 0, "a save with nothing new on screen rebuilds nothing (no flicker)");
   console.log("\nFORWARD OK");
   await done(0);
 } catch (e) {

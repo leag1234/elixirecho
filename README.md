@@ -180,7 +180,13 @@ docs/           documentation
 ## Status
 
 Beta, tested end to end on public relays (self-tests in the browser and in Deno) and on
-a few real Android phones. Not yet used at scale, no external audit. License: to be decided.
+a few real Android phones. Not yet used at scale, no external audit.
+
+## License
+
+Echo is free software under the [GNU General Public License, version 3](LICENSE) (GPL-3.0). The
+third-party libraries keep their own licenses: their license files are with them in `web/app/vendor`, and
+`android/libs/LIBS.json` says where each native library of the Android app comes from.
 
 ## How it was made
 
