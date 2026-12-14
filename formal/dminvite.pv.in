@@ -1,0 +1,105 @@
+(* Echo private invitation to a group member (web client, proto.js: dmInvite, _sendDmInvite, onDm),
+   symbolic model. Generated variants (see gen.py): DMSEAL / DMOPEN (HPKE with the sender in the info,
+   without it, or no HPKE at all), SIGCHECK (MLS sender signature checked or not).
+
+   Group members: Alice (A), Bob (B) and a malicious member M, who is the attacker: it knows the epoch
+   secret e, its own keys, and controls the network. Group messages are encrypted with e (which gives
+   nothing against M) and signed by their sender's leaf key.
+
+   A -> group  dm-invite:  (dm, to = B, box) signed by A, with
+               box = hpke((s, f), pk(dkB), info = (group, A's leaf key, B's leaf key))
+               (s, f): an ordinary 1:1 invitation, f = h(spk(skA1)), skA1 A's key in the new 1:1
+   A -> net    hello of that invitation (zero wait), as in zerowait.pv.in
+   B           opens its box, shows "A invites you privately"; if it accepts, creates the 1:1 with
+               A's KeyPackage from the hello (zero wait) and writes in it. *)
+
+free c: channel.
+
+type skey. type pkey. type sskey. type spkey. type key.
+
+fun pk(skey): pkey.
+fun aenc(bitstring, pkey): bitstring.
+reduc forall m: bitstring, k: skey; adec(aenc(m, pk(k)), k) = m.
+(* HPKE, base mode: anyone can seal for a public key; info must match to open *)
+fun hseal(bitstring, pkey, bitstring): bitstring.
+reduc forall m: bitstring, k: skey, i: bitstring; hopen(hseal(m, pk(k), i), k, i) = m.
+
+fun spk(sskey): spkey.
+fun sign(bitstring, sskey): bitstring.
+reduc forall m: bitstring, k: sskey; checksign(sign(m, k), spk(k)) = m.
+
+fun senc(bitstring, key): bitstring.
+reduc forall m: bitstring, k: key; sdec(senc(m, k), k) = m.
+
+fun kdf(bitstring, bitstring): key.
+fun tag(bitstring, bitstring): bitstring.
+fun h(spkey): bitstring.
+fun h2(bitstring): bitstring.
+
+const lJoin, lHello, lMsg, lMsgA, lMsgB, lDm, gid: bitstring [data].
+
+free e: bitstring.               (* the group's epoch secret: M knows it *)
+free skM: sskey.                 (* M's leaf signature key: M is the attacker *)
+free skA, skB: sskey [private].  (* A's and B's leaf signature keys in the group *)
+free dkB: skey [private].        (* B's leaf encryption key in the group *)
+free skA1: sskey [private].      (* A's signature key in the new 1:1 *)
+free sDm: bitstring [private].   (* the secret of the private invitation A sends *)
+free mA: bitstring [private].    (* what A writes in the private conversation *)
+free mB: bitstring [private].    (* what B writes in a private conversation it accepted from A *)
+
+event ASent(spkey, bitstring).   (* sender's leaf key, invitation secret *)
+event BShows(spkey, bitstring).  (* sender shown on the card, invitation secret *)
+event AJoined(bitstring).        (* group secret of the private conversation A joined *)
+event BCreated(bitstring).       (* group secret of the private conversation B created from A's card *)
+
+(* D1 the private invitation stays secret from the other members *)
+query attacker(sDm).
+(* D2 what B writes in a private conversation accepted from a card "from A" only reaches A *)
+query attacker(mB).
+(* D3 what A writes in the private conversation stays confidential *)
+query attacker(mA).
+(* D4 A's private conversation is the one B created from A's card *)
+query g: bitstring; event(AJoined(g)) ==> event(BCreated(g)).
+(* D5 a card "from A" carries an invitation A sent *)
+query s: bitstring; event(BShows(spk(skA), s)) ==> event(ASent(spk(skA), s)).
+(* D6 A's invitation is only ever shown as coming from A (no replay by another member) *)
+query x: spkey; event(BShows(x, sDm)) ==> event(ASent(x, sDm)).
+
+let A() =
+  new dkA1: skey;
+  event ASent(spk(skA), sDm);
+  let payload = (lDm, spk(skB), DMSEAL) in
+  out(c, senc((payload, spk(skA), sign((h2(e), payload), skA)), kdf(e, lMsg)));
+  (* the invitation's hello, with A's KeyPackage (zero wait) *)
+  out(c, senc((pk(dkA1), spk(skA1), sign((tag(sDm, lHello), pk(dkA1)), skA1)), kdf(sDm, lHello)));
+  in(c, j: bitstring);
+  let (w: bitstring, spkB1: spkey, sb: bitstring) = sdec(j, kdf(sDm, lJoin)) in
+  if checksign(sb, spkB1) = (tag(sDm, lJoin), h2(w)) then
+  let (gs: bitstring, gsig: bitstring) = adec(w, dkA1) in
+  if checksign(gsig, spkB1) = h2(gs) then
+  event AJoined(gs);
+  out(c, senc(mA, kdf(gs, lMsgA))).
+
+let B() =
+  in(c, x: bitstring);
+  let ((=lDm, =spk(skB), box: bitstring), sx: spkey, sg: bitstring) = sdec(x, kdf(e, lMsg)) in
+  if sx = spk(skA) || sx = spk(skM) then
+  SIGCHECK
+  let (s: bitstring, f: bitstring) = DMOPEN in
+  event BShows(sx, s);
+  if sx = spk(skA) then
+  (* B accepts A's card: zero wait with the KeyPackage of the hello *)
+  in(c, hx: bitstring);
+  let (pkA1: pkey, spkA1: spkey, hs: bitstring) = sdec(hx, kdf(s, lHello)) in
+  if h(spkA1) = f then
+  if checksign(hs, spkA1) = (tag(s, lHello), pkA1) then
+  new gs: bitstring;
+  new skB1: sskey;
+  event BCreated(gs);
+  let w = aenc((gs, sign(h2(gs), skB1)), pkA1) in
+  out(c, senc((w, spk(skB1), sign((tag(s, lJoin), h2(w)), skB1)), kdf(s, lJoin)));
+  out(c, senc(mB, kdf(gs, lMsgB))).
+
+process
+  out(c, (spk(skA), spk(skB), pk(dkB)));   (* the group's tree is known to its members *)
+  ( A() | !B() )

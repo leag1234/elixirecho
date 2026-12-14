@@ -1,0 +1,15 @@
+# Echo push forwarder (tools/push-forwarder.js), a user service of gael on the web server:
+#   ~/.config/systemd/user/echo-push.service, then: systemctl --user enable --now echo-push
+# Runs without a session once "loginctl enable-linger gael" (setup-push.sh) is done.
+[Unit]
+Description=Echo push forwarder (content-free Web Push wake-ups to Google and Apple)
+
+[Service]
+ExecStart=/usr/bin/node %h/elixirecho-push/push-forwarder.mjs 8791
+Restart=always
+RestartSec=2
+NoNewPrivileges=yes
+StandardOutput=null
+
+[Install]
+WantedBy=default.target

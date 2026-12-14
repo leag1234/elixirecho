@@ -1,0 +1,86 @@
+(* Echo groups (web client, proto.js), symbolic model for ProVerif.
+   Generated variants (see gen.py): COMMITTER = creator only | any member ; SENDERSIG = on | off.
+
+   Rules of the code being checked:
+   - only the creator (leaf 0) commits: processMessage rejects any commit whose sender is not leaf 0,
+     and every proposal;
+   - application messages are signed by the sender's leaf key inside the MLS ciphertext, and the
+     displayed sender comes from that leaf (memberByIndex);
+   - removing a member is a commit whose new secret is encrypted only to the remaining members.
+
+   Scenario: creator A, honest members B and C, malicious member M. M knows everything a member
+   knows (the epoch secret e0, its own signature key skM) and controls the network. A removes M.
+
+   MLS is abstracted: the commit secret cs is HPKE-encrypted to each remaining member's leaf key,
+   the new epoch secret is next(e0, cs), the commit is signed by its sender and sent under the
+   epoch's handshake key. The tree (members' public keys) is public. *)
+
+free c: channel.
+
+type skey. type pkey. type sskey. type spkey. type key.
+
+fun pk(skey): pkey.
+fun aenc(bitstring, pkey): bitstring.
+reduc forall m: bitstring, k: skey; adec(aenc(m, pk(k)), k) = m.
+
+fun spk(sskey): spkey.
+fun sign(bitstring, sskey): bitstring.
+reduc forall m: bitstring, k: sskey; checksign(sign(m, k), spk(k)) = m.
+
+fun senc(bitstring, key): bitstring.
+reduc forall m: bitstring, k: key; sdec(senc(m, k), k) = m.
+
+fun kdf(bitstring, bitstring): key.          (* key derived from an epoch secret, by label *)
+fun next(bitstring, bitstring): bitstring.   (* next epoch secret from the current one and the commit secret *)
+fun h(bitstring): bitstring.
+
+const lMsg, lHs: bitstring [data].
+
+free skA, skB, skC: sskey [private].   (* creator (leaf 0) and honest members' signature keys *)
+free dkB, dkC: skey [private].         (* honest members' HPKE leaf keys *)
+free skM: sskey.                       (* the malicious member's signature key: the attacker has it *)
+free e0: bitstring.                    (* epoch secret while M is a member: the attacker has it *)
+free m1: bitstring [private].          (* what B writes after M's removal *)
+
+event CreatorCommitted(bitstring).
+event BAccepted(bitstring).
+event CSent(bitstring).
+event BReceivedFromC(bitstring).
+
+(* G1 B only moves to a new epoch committed by the creator *)
+query x: bitstring; event(BAccepted(x)) ==> event(CreatorCommitted(x)).
+(* G2 a message B shows as written by C was written by C, even with a malicious member in the group *)
+query x: bitstring; event(BReceivedFromC(x)) ==> event(CSent(x)).
+(* G3 once M is removed, M cannot read what B writes *)
+query attacker(m1).
+
+let Creator() =
+  new cs: bitstring;   (* Remove(M): the new secret goes to B and C only *)
+  event CreatorCommitted(h(cs));
+  out(c, senc((aenc(cs, pk(dkB)), aenc(cs, pk(dkC)), spk(skA), sign((h(e0), h(cs)), skA)), kdf(e0, lHs))).
+
+let MemberB() =
+  in(c, x: bitstring);
+  let (xB: bitstring, xC: bitstring, signer: spkey, sg: bitstring) = sdec(x, kdf(e0, lHs)) in
+  let cs = adec(xB, dkB) in
+  let (he: bitstring, hc: bitstring) = checksign(sg, signer) in
+  if he = h(e0) && hc = h(cs) then
+  COMMITTER
+  event BAccepted(h(cs));
+  out(c, senc((m1, spk(skB), sign((h(next(e0, cs)), m1), skB)), kdf(next(e0, cs), lMsg))).
+
+let MemberC() =
+  new mc: bitstring;
+  event CSent(mc);
+  out(c, senc((mc, spk(skC), sign((h(e0), mc), skC)), kdf(e0, lMsg))).
+
+let MemberBReads() =
+  in(c, x: bitstring);
+  let (m: bitstring, sender: spkey, sg: bitstring) = sdec(x, kdf(e0, lMsg)) in
+  if sender = spk(skC) then
+  SENDERSIG
+  event BReceivedFromC(m).
+
+process
+  out(c, (spk(skA), spk(skB), spk(skC), pk(dkB), pk(dkC)));   (* the ratchet tree is public *)
+  ( Creator() | MemberB() | !MemberC() | !MemberBReads() )

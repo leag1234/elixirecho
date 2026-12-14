@@ -1,0 +1,26 @@
+{
+ "note": "Native libraries inside the Android app (tools/build-android.sh); tools/audit.py checks each file against these hashes, and that each file is the one in the published package.",
+ "libs": {
+  "tor-android": {
+   "version": "0.4.9.18.1",
+   "tor": "0.4.9.18",
+   "by": "The Guardian Project (with the Tor Project)",
+   "aar": "https://repo1.maven.org/maven2/info/guardianproject/tor-android/0.4.9.18.1/tor-android-0.4.9.18.1.aar",
+   "aarSha512": "b9ff347d84667911f10544d9ef9837deee56270664ce0c5f3fb14f793cc8f3d6aafded2738a859056a51a3a0375c27eb3b971f107f6542dab5fb9419a564ce3f",
+   "pgp": "BBE20FD6DA48A3DD4CC7DF41A801183E69B37AA9 (Nathan Freitas, Guardian Project): good signature, checked 2026-12-11",
+   "files": {
+    "classes.jar": "eac102aa7f6968a71ef5542797223f9bcce4f7d1142c80dde929ff4f0b691137",
+    "jni/arm64-v8a/libtor.so": "2b75a5d76ee5baa739c1cf507252ce04f81d39fb3128117cf02e3c110598378e"
+   }
+  },
+  "androidx-webkit": {
+   "version": "1.12.1",
+   "by": "Google (AndroidX)",
+   "aar": "https://dl.google.com/android/maven2/androidx/webkit/webkit/1.12.1/webkit-1.12.1.aar",
+   "aarSha256": "18a0a51ad129e0c8563f031d46c8a7e61169f56ae84e562a0d75686941262111",
+   "files": {
+    "classes.jar": "b03291b19348fdb4e7c5a97b316a19d71a583f45e68fd2b9ea2ea0a867e25cad"
+   }
+  }
+ }
+}

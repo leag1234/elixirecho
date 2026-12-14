@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="new_message">新消息</string>
+    <string name="channel_messages">消息</string>
+    <string name="incoming_call">来电</string>
+    <string name="ongoing_call">通话中</string>
+    <string name="hang_up">挂断</string>
+    <string name="channel_calls">通话</string>
+    <string name="channel_ongoing_call">进行中的通话</string>
+    <string name="call_connecting">正在接收并解密来电…</string>
+    <string name="tor_title">Tor</string>
+    <string name="tor_connecting">正在连接 Tor 网络…</string>
+    <string name="tor_failed">Tor 无法启动：在此之前 Echo 保持离线（在设置中可退出 Tor 模式）。</string>
+</resources>

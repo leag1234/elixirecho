@@ -1,0 +1,95 @@
+(* Echo zero-wait 1:1 invitation (web client, proto.js: startFromHello, onWelcomeBack), symbolic model.
+   Generated variants (see gen.py): LINKMODE = private | public ; FPRCHECK, HELLOSIG = on | off.
+
+   Alice -> Bob  link (out of band):  s, f = h(spk(skA))
+   Alice -> net  hello:  senc(((m0, pk(dkA)), spk(skA), sign((tag(s, hello), (m0, pk(dkA))), skA)), kdf(s, hello))
+                 (pk(dkA) stands for the KeyPackage made for this invitation: its init key, and its leaf
+                 signature key, which must be the hello's key, whose fingerprint is in the link)
+   Bob   -> net  welcome back, on the join tag:
+                 senc((w, spk(skB), sign((tag(s, join), h2(w)), skB)), kdf(s, join))
+                 with w = aenc((gs, sign(h2(gs), skB)), pk(dkA))   (Welcome to Alice's KeyPackage,
+                 GroupInfo signed by Bob, leaf 0, the creator of the 1:1)
+   then both write in the group: senc(m, kdf(gs, direction)).
+
+   Alice checks the welcome-back signature and that leaf 0 of the group has the key that signed it
+   (here: the GroupInfo signature). She cannot know who Bob is: the link is a bearer secret. *)
+
+free c: channel.
+free link: channel LINKMODE.
+
+type skey. type pkey. type sskey. type spkey. type key.
+
+fun pk(skey): pkey.
+fun aenc(bitstring, pkey): bitstring.
+reduc forall m: bitstring, k: skey; adec(aenc(m, pk(k)), k) = m.
+
+fun spk(sskey): spkey.
+fun sign(bitstring, sskey): bitstring.
+reduc forall m: bitstring, k: sskey; checksign(sign(m, k), spk(k)) = m.
+
+fun senc(bitstring, key): bitstring.
+reduc forall m: bitstring, k: key; sdec(senc(m, k), k) = m.
+
+fun kdf(bitstring, bitstring): key.
+fun tag(bitstring, bitstring): bitstring.
+fun h(spkey): bitstring.
+fun h2(bitstring): bitstring.
+
+const lJoin, lHello, lMsgA, lMsgB: bitstring [data].
+
+free m0: bitstring [private].   (* the first message, in the hello *)
+free mA: bitstring [private].   (* what Alice writes in the new conversation *)
+free mB: bitstring [private].   (* what Bob writes in the conversation he created *)
+free skA: sskey [private].      (* Alice's signature key for this conversation (fingerprint in the link) *)
+
+event AliceJoined(bitstring, bitstring).    (* link secret, group secret *)
+event BobCreated(bitstring, bitstring).     (* link secret, group secret *)
+event AliceSent(bitstring, bitstring).      (* group secret, message *)
+event BobRead(bitstring, bitstring, bitstring).   (* fingerprint in Bob's link, group secret, message *)
+
+(* Z1 the first message stays confidential *)
+query attacker(m0).
+(* Z2 what Alice writes in the new conversation stays confidential *)
+query attacker(mA).
+(* Z3 what Bob writes in the conversation he created from a link naming Alice only reaches Alice *)
+query attacker(mB).
+(* Z4 Alice only joins a conversation created by an honest invitee holding the link, once *)
+query s: bitstring, g: bitstring; inj-event(AliceJoined(s, g)) ==> inj-event(BobCreated(s, g)).
+(* Z5 when Bob's link carries Alice's fingerprint, what Bob reads as the inviter's comes from Alice *)
+query g: bitstring, m: bitstring; event(BobRead(h(spk(skA)), g, m)) ==> event(AliceSent(g, m)).
+
+let Alice() =
+  new s: bitstring;
+  new dkA: skey;
+  out(link, (s, h(spk(skA))));
+  out(c, senc(((m0, pk(dkA)), spk(skA), sign((tag(s, lHello), (m0, pk(dkA))), skA)), kdf(s, lHello)));
+  in(c, j: bitstring);
+  let (w: bitstring, spkB: spkey, sb: bitstring) = sdec(j, kdf(s, lJoin)) in
+  if checksign(sb, spkB) = (tag(s, lJoin), h2(w)) then
+  let (gs: bitstring, gsig: bitstring) = adec(w, dkA) in
+  if checksign(gsig, spkB) = h2(gs) then
+  event AliceJoined(s, gs);
+  event AliceSent(gs, mA);
+  out(c, senc(mA, kdf(gs, lMsgA))).
+
+let Bob() =
+  in(link, (s: bitstring, f: bitstring));
+  in(c, x: bitstring);
+  let ((m: bitstring, pkA: pkey), spkA: spkey, hs: bitstring) = sdec(x, kdf(s, lHello)) in
+  FPRCHECK
+  HELLOSIG
+  new gs: bitstring;
+  new skB: sskey;
+  event BobCreated(s, gs);
+  let w = aenc((gs, sign(h2(gs), skB)), pkA) in
+  out(c, senc((w, spk(skB), sign((tag(s, lJoin), h2(w)), skB)), kdf(s, lJoin)));
+  (* Bob writes; mB stands for what he writes to a link that names Alice (a link carrying the
+     attacker's own fingerprint legitimately leads to the attacker: not an attack) *)
+  (if f = h(spk(skA)) then out(c, senc(mB, kdf(gs, lMsgB))))
+  | (in(c, y: bitstring);
+     let mm = sdec(y, kdf(gs, lMsgA)) in
+     event BobRead(f, gs, mm)).
+
+process
+  out(c, spk(skA));
+  ( !Alice() | !Bob() )

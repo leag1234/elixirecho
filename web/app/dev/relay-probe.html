@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Relay probe</title>
+<script type="importmap">
+{ "imports": {
+  "@noble/hashes/": "../vendor/@noble/hashes/",
+  "@noble/curves/": "../vendor/@noble/curves/"
+} }
+</script>
+</head>
+<body>
+<pre id="out">probing…</pre>
+<script type="module">
+import { signEvent, KIND } from "../src/nostr.js";
+
+const candidates = [
+  "wss://relay.damus.io", "wss://nos.lol", "wss://relay.primal.net", "wss://relay.nostr.band",
+  "wss://relay.snort.social", "wss://offchain.pub", "wss://nostr.mom", "wss://relay.nostr.net",
+  "wss://nostr.oxtr.dev", "wss://relay.0xchat.com", "wss://nostr-pub.wellorder.net", "wss://relay.mostr.pub",
+];
+
+function probe(url) {
+  return new Promise((resolve) => {
+    const t0 = performance.now();
+    const tag = crypto.randomUUID().replaceAll("-", "");
+    const evt = signEvent({ kind: KIND, tags: [["h", tag]], content: btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(600)))) });
+    const r = { url, connectMs: null, publish: null, readBackMs: null, error: null };
+    let ws;
+    const done = () => { try { ws.close(); } catch {} resolve(r); };
+    const timer = setTimeout(() => { r.error = r.error || "timeout"; done(); }, 12000);
+    try { ws = new WebSocket(url); } catch (e) { r.error = String(e); clearTimeout(timer); return resolve(r); }
+    ws.onopen = () => { r.connectMs = Math.round(performance.now() - t0); ws.send(JSON.stringify(["EVENT", evt])); };
+    ws.onerror = () => { r.error = "ws error"; };
+    ws.onmessage = (m) => {
+      const msg = JSON.parse(m.data);
+      if (msg[0] === "OK" && msg[1] === evt.id) {
+        r.publish = msg[2] ? "accepted" : `rejected: ${msg[3]}`;
+        if (!msg[2]) { clearTimeout(timer); return done(); }
+        r._t = performance.now();
+        // read back through a *new* subscription, as a recipient would
+        ws.send(JSON.stringify(["REQ", "probe", { kinds: [KIND], "#h": [tag] }]));
+      } else if (msg[0] === "EVENT" && msg[1] === "probe" && msg[2].id === evt.id) {
+        r.readBackMs = Math.round(performance.now() - r._t);
+      } else if (msg[0] === "EOSE" && msg[1] === "probe") {
+        if (r.readBackMs === null) r.error = "accepted but not returned";
+        clearTimeout(timer); done();
+      } else if (msg[0] === "AUTH") {
+        ws.send(JSON.stringify(["AUTH", signEvent({ kind: 22242, tags: [["relay", url], ["challenge", msg[1]]] })]));
+      } else if (msg[0] === "NOTICE" || msg[0] === "CLOSED") {
+        r.error = `${msg[0]}: ${msg[msg.length - 1]}`;
+      }
+    };
+  });
+}
+
+const results = await Promise.all(candidates.map(probe));
+results.forEach((r) => delete r._t);
+window.probeResults = results;
+document.getElementById("out").textContent = JSON.stringify(results, null, 2);
+</script>
+</body>
+</html>

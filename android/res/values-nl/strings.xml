@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="new_message">Nieuw bericht</string>
+    <string name="channel_messages">Berichten</string>
+    <string name="incoming_call">Inkomend gesprek</string>
+    <string name="ongoing_call">Gesprek bezig</string>
+    <string name="hang_up">Ophangen</string>
+    <string name="channel_calls">Gesprekken</string>
+    <string name="channel_ongoing_call">Gesprek bezig</string>
+    <string name="call_connecting">Gesprek ontvangen en ontsleutelen…</string>
+    <string name="tor_title">Tor</string>
+    <string name="tor_connecting">Verbinden met het Tor-netwerk…</string>
+    <string name="tor_failed">Tor kon niet starten: Echo blijft offline zolang dat zo is (Instellingen om de Tor-modus te verlaten).</string>
+</resources>

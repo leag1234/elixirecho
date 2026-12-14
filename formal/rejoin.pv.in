@@ -1,0 +1,101 @@
+(* Echo: a member left behind asks to be taken in again (web client, proto.js: _requestRejoin, onRejoin,
+   onRejoinWelcome, flush), symbolic model for ProVerif.
+   Generated variants (see gen.py): LEAK = what the attacker stole from B's device at epoch 0;
+   SIGCHECK = the creator checks B's signatures (on | off); WELCOMEKEY = the Welcome is encrypted to the
+   new KeyPackage (normal) or only sealed with wk; WELCOMESIG = B checks the creator's signature (on | off).
+
+   B missed the commit to epoch 1: it can no longer read the group, and its renewal requests, sealed
+   with the control secret of epoch 0, cannot be read by the creator. The creator still decrypts epoch 0
+   messages (ts-mls keeps 4 past epochs), so:
+   B -> net  in epoch 0: senc((rq, sign(rq, skB)), kdf(e0, msg))       (MLS message signed by its sender)
+             rq = (kp, wt, wk, sign((gid, wt, wk, kp), skB))             (oc/v1/rejoin|gid|wt|wk|KeyPackage)
+             kp = sign((pk(dkR), spk(skB)), skB)                         (fresh KeyPackage, same leaf key)
+   A         checks both signatures with B's leaf key in the tree, that the KeyPackage has B's own key,
+             replaces B's leaf (Remove + Add): e2 = next(e1, cs), path secret to the other members
+   A -> B    on tag wt: senc((w, sign((gid, h(w)), skA)), wk), w = aenc((e2, sign(h(e2), skA)), pk(dkR))
+             (the Welcome, HPKE to the KeyPackage's init key, GroupInfo signed by the creator;
+              "request-welcome" signature over gid and the Welcome's hash)
+   B         unseals with wk, checks the creator's signatures, joins epoch 2.
+
+   The attacker controls the network and stole B's local state at epoch 0 (LEAK): it reads every epoch 0
+   message, B's rejoin request included (wt, wk, the KeyPackage). *)
+
+free c: channel.
+
+type skey. type pkey. type sskey. type spkey. type key.
+
+fun pk(skey): pkey.
+fun aenc(bitstring, pkey): bitstring.
+reduc forall m: bitstring, k: skey; adec(aenc(m, pk(k)), k) = m.
+
+fun spk(sskey): spkey.
+fun sign(bitstring, sskey): bitstring.
+reduc forall m: bitstring, k: sskey; checksign(sign(m, k), spk(k)) = m.
+reduc forall m: bitstring, k: sskey; getmess(sign(m, k)) = m.   (* signatures do not hide what they sign *)
+
+fun senc(bitstring, key): bitstring.
+reduc forall m: bitstring, k: key; sdec(senc(m, k), k) = m.
+fun tokey(bitstring): key [data].
+
+fun kdf(bitstring, bitstring): key.
+fun next(bitstring, bitstring): bitstring.
+fun h(bitstring): bitstring.
+
+const lMsg: bitstring [data].
+const gid: bitstring [data].       (* the group id, public *)
+
+free skA, skB: sskey [private].    (* signature keys of the creator and of B (B's leaf key) *)
+free dkC: skey [private].          (* another member's leaf key, never compromised *)
+free e0, cs1: bitstring [private]. (* epoch 0 secret; the commit to epoch 1 that B missed *)
+free dkB0: skey [private].         (* B's leaf encryption key at epoch 0 *)
+free dkR: skey [private].          (* the KeyPackage of B's rejoin request *)
+free wk: bitstring [private].      (* the key B gives to seal the Welcome *)
+free m2: bitstring [private].      (* written by the creator in epoch 2 *)
+
+event BAsked(bitstring).           (* B asked to come back with this KeyPackage *)
+event CreatorReplaced(bitstring).  (* the creator put this KeyPackage in B's leaf *)
+event CreatorWelcomed(bitstring).  (* the creator welcomed B into this epoch *)
+event BRejoined(bitstring).        (* B joined this epoch *)
+
+(* J1 post-compromise security: after B is taken in again, epoch 2 stays confidential *)
+query attacker(m2).
+(* J2 the creator only puts in B's leaf a KeyPackage B made *)
+query k: bitstring; event(CreatorReplaced(k)) ==> event(BAsked(k)).
+(* J3 B only joins an epoch the creator welcomed it into *)
+query e: bitstring; event(BRejoined(e)) ==> event(CreatorWelcomed(e)).
+
+let Creator() =
+  (* the commit to epoch 1 that B missed *)
+  let e1 = next(e0, cs1) in
+  out(c, aenc(cs1, pk(dkC)));
+  (* a message of epoch 0, from B *)
+  in(c, x: bitstring);
+  let (rq: bitstring, fs: bitstring) = sdec(x, kdf(e0, lMsg)) in
+  let (kp: bitstring, wt: bitstring, wkr: bitstring, rs: bitstring) = rq in
+  let (pr: pkey, sp: spkey) = getmess(kp) in
+  SIGCHECK
+  event CreatorReplaced(kp);
+  new cs2: bitstring;
+  let e2 = next(e1, cs2) in
+  event CreatorWelcomed(e2);
+  out(c, aenc(cs2, pk(dkC)));
+  let w = WELCOMEKEY in
+  out(c, (wt, senc((w, sign((gid, h(w)), skA)), tokey(wkr))));
+  out(c, senc(m2, kdf(e2, lMsg))).
+
+let MemberB() =
+  LEAK
+  new wt: bitstring;
+  let kp = sign((pk(dkR), spk(skB)), skB) in
+  let rq = (kp, wt, wk, sign((gid, wt, wk, kp), skB)) in
+  event BAsked(kp);
+  out(c, senc((rq, sign(rq, skB)), kdf(e0, lMsg)));
+  in(c, (=wt, y: bitstring));
+  let (w: bitstring, ws: bitstring) = sdec(y, tokey(wk)) in
+  let (e2: bitstring, gi: bitstring) = WELCOMEOPEN in
+  WELCOMESIG
+  event BRejoined(e2).
+
+process
+  out(c, (spk(skA), spk(skB), pk(dkC), pk(dkB0)));   (* the ratchet tree is public *)
+  ( Creator() | MemberB() )

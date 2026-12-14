@@ -1,0 +1,447 @@
+/* Echo themes: generated from tokens.py. Do not edit by hand. */
+
+:root[data-theme="prairie"][data-scheme="light"], :root[data-scheme="light"] [data-theme-preview="prairie"] {
+  --bg: #F7F6F1;
+  --surface: #FFFFFF;
+  --surface-2: #EEEDE6;
+  --surface-3: #E6E5DC;
+  --text: #1B1C1A;
+  --text-muted: #4A4B47;
+  --line: #CFCEC5;
+  --primary: #3E5AA8;
+  --on-primary: #FFFFFF;
+  --primary-soft: #DCE3FF;
+  --on-primary-soft: #0E1B42;
+  --bubble-mine: #DCE3FF;
+  --on-bubble-mine: #0E1B42;
+  --bubble-mine-meta: #4A5785;
+  --tick-read: #3E5AA8;
+  --bubble-theirs: #FFFFFF;
+  --on-bubble-theirs: #1B1C1A;
+  --bubble-theirs-meta: #5A5B56;
+  --seal: #D9482B;
+  --on-seal: #FFFFFF;
+  --accent: #C23A1F;
+  --on-accent: #FFFFFF;
+  --warning-bg: #FFE9C7;
+  --on-warning: #4A2800;
+  --danger: #BA1A1A;
+  --bar: #F7F6F1;
+  --focus: #3E5AA8;
+}
+:root[data-theme="prairie"][data-scheme="dark"], :root[data-scheme="dark"] [data-theme-preview="prairie"] {
+  --bg: #121311;
+  --surface: #1B1C19;
+  --surface-2: #242522;
+  --surface-3: #2E2F2B;
+  --text: #E4E3DC;
+  --text-muted: #C6C5BC;
+  --line: #45463F;
+  --primary: #B3C5FF;
+  --on-primary: #0F2A6B;
+  --primary-soft: #2B3F7A;
+  --on-primary-soft: #DCE3FF;
+  --bubble-mine: #2B3F7A;
+  --on-bubble-mine: #DCE3FF;
+  --bubble-mine-meta: #AEBCEB;
+  --tick-read: #FFE07A;
+  --bubble-theirs: #2E2F2B;
+  --on-bubble-theirs: #E4E3DC;
+  --bubble-theirs-meta: #BAB9B0;
+  --seal: #FF8A6B;
+  --on-seal: #3A0A00;
+  --accent: #FFB4A2;
+  --on-accent: #5C1405;
+  --warning-bg: #4A3000;
+  --on-warning: #FFDDB0;
+  --danger: #FFB4AB;
+  --bar: #121311;
+  --focus: #B3C5FF;
+}
+:root[data-theme="pop"][data-scheme="light"], :root[data-scheme="light"] [data-theme-preview="pop"] {
+  --bg: #FFF8E6;
+  --surface: #FFFFFF;
+  --surface-2: #FFF0C9;
+  --surface-3: #FFE8AD;
+  --text: #17140F;
+  --text-muted: #565046;
+  --line: #DDD0AE;
+  --primary: #5A3FD0;
+  --on-primary: #FFFFFF;
+  --primary-soft: #FFE45C;
+  --on-primary-soft: #17140F;
+  --bubble-mine: #D9CCFF;
+  --on-bubble-mine: #17140F;
+  --bubble-mine-meta: #463B78;
+  --tick-read: #1F45E0;
+  --bubble-theirs: #FFFFFF;
+  --on-bubble-theirs: #17140F;
+  --bubble-theirs-meta: #5E574B;
+  --seal: #E8492A;
+  --on-seal: #17140F;
+  --accent: #E8492A;
+  --on-accent: #17140F;
+  --warning-bg: #FFF0B3;
+  --on-warning: #3D2E00;
+  --danger: #B3261E;
+  --bar: #FFF8E6;
+  --focus: #5A3FD0;
+}
+:root[data-theme="pop"][data-scheme="dark"], :root[data-scheme="dark"] [data-theme-preview="pop"] {
+  --bg: #16141F;
+  --surface: #201D2B;
+  --surface-2: #2A2638;
+  --surface-3: #353047;
+  --text: #F3EFE6;
+  --text-muted: #C9C2D6;
+  --line: #3D3850;
+  --primary: #C9B8FF;
+  --on-primary: #2A1670;
+  --primary-soft: #FFE45C;
+  --on-primary-soft: #17140F;
+  --bubble-mine: #4B3A99;
+  --on-bubble-mine: #F3EFFF;
+  --bubble-mine-meta: #D3C9F7;
+  --tick-read: #FFE45C;
+  --bubble-theirs: #2A2638;
+  --on-bubble-theirs: #F3EFE6;
+  --bubble-theirs-meta: #C2BBD0;
+  --seal: #FF8A6E;
+  --on-seal: #17140F;
+  --accent: #FF8A6E;
+  --on-accent: #17140F;
+  --warning-bg: #4A3A00;
+  --on-warning: #FFE9A0;
+  --danger: #FFB4AB;
+  --bar: #16141F;
+  --focus: #C9B8FF;
+}
+:root[data-theme="jardin"][data-scheme="light"], :root[data-scheme="light"] [data-theme-preview="jardin"] {
+  --bg: #F2F5EB;
+  --surface: #FAFCF4;
+  --surface-2: #E5EBDA;
+  --surface-3: #DCE3CF;
+  --text: #1A1C16;
+  --text-muted: #46493F;
+  --line: #C6CAB9;
+  --primary: #3B6634;
+  --on-primary: #FFFFFF;
+  --primary-soft: #C9EBB9;
+  --on-primary-soft: #0D2109;
+  --bubble-mine: #FFDCC2;
+  --on-bubble-mine: #2E1500;
+  --bubble-mine-meta: #6B4A2E;
+  --tick-read: #3B6634;
+  --bubble-theirs: #FFFFFF;
+  --on-bubble-theirs: #1A1C16;
+  --bubble-theirs-meta: #5C6054;
+  --seal: #B5532F;
+  --on-seal: #FFFFFF;
+  --accent: #3B6634;
+  --on-accent: #FFFFFF;
+  --warning-bg: #FFDDB8;
+  --on-warning: #2B1700;
+  --danger: #BA1A1A;
+  --bar: #F2F5EB;
+  --focus: #3B6634;
+}
+:root[data-theme="jardin"][data-scheme="dark"], :root[data-scheme="dark"] [data-theme-preview="jardin"] {
+  --bg: #11140F;
+  --surface: #1A1D17;
+  --surface-2: #23281F;
+  --surface-3: #2D3328;
+  --text: #E2E4D9;
+  --text-muted: #C5C8B9;
+  --line: #44483D;
+  --primary: #A4D597;
+  --on-primary: #0B3907;
+  --primary-soft: #244E1F;
+  --on-primary-soft: #C9EBB9;
+  --bubble-mine: #683C16;
+  --on-bubble-mine: #FFDCC2;
+  --bubble-mine-meta: #E6BC98;
+  --tick-read: #A4D597;
+  --bubble-theirs: #2D3328;
+  --on-bubble-theirs: #E2E4D9;
+  --bubble-theirs-meta: #B9BDAE;
+  --seal: #E08A63;
+  --on-seal: #2E1000;
+  --accent: #A4D597;
+  --on-accent: #0B3907;
+  --warning-bg: #4A2C00;
+  --on-warning: #FFDDB8;
+  --danger: #FFB4AB;
+  --bar: #11140F;
+  --focus: #A4D597;
+}
+:root[data-theme="terrasse"][data-scheme="light"], :root[data-scheme="light"] [data-theme-preview="terrasse"] {
+  --bg: #FBF6EE;
+  --surface: #FFFFFF;
+  --surface-2: #F5EADB;
+  --surface-3: #EFE0CC;
+  --text: #231A14;
+  --text-muted: #6A584B;
+  --line: #E2CFBA;
+  --primary: #A63F21;
+  --on-primary: #FFFFFF;
+  --primary-soft: #F7E2C8;
+  --on-primary-soft: #3D2304;
+  --bubble-mine: #A63F21;
+  --on-bubble-mine: #FFF7F0;
+  --bubble-mine-meta: #FFDCC9;
+  --tick-read: #FFE08A;
+  --bubble-theirs: #FFFFFF;
+  --on-bubble-theirs: #231A14;
+  --bubble-theirs-meta: #6E5C4F;
+  --seal: #A63F21;
+  --on-seal: #FFFFFF;
+  --accent: #B87A0E;
+  --on-accent: #231A14;
+  --warning-bg: #FBE3B0;
+  --on-warning: #3D2600;
+  --danger: #B3261E;
+  --bar: #FBF6EE;
+  --focus: #A63F21;
+}
+:root[data-theme="terrasse"][data-scheme="dark"], :root[data-scheme="dark"] [data-theme-preview="terrasse"] {
+  --bg: #17120F;
+  --surface: #201914;
+  --surface-2: #2A211B;
+  --surface-3: #352A22;
+  --text: #F5ECE2;
+  --text-muted: #C4B2A3;
+  --line: #3A2E26;
+  --primary: #F2936D;
+  --on-primary: #2B0D02;
+  --primary-soft: #3D2B12;
+  --on-primary-soft: #F7E2C8;
+  --bubble-mine: #93381C;
+  --on-bubble-mine: #FFF1E8;
+  --bubble-mine-meta: #F6C3AA;
+  --tick-read: #FFE08A;
+  --bubble-theirs: #2A211B;
+  --on-bubble-theirs: #F5ECE2;
+  --bubble-theirs-meta: #C4B2A3;
+  --seal: #F2936D;
+  --on-seal: #2B0D02;
+  --accent: #F0B84E;
+  --on-accent: #2B1A00;
+  --warning-bg: #4A3200;
+  --on-warning: #FFE1A6;
+  --danger: #FFB4AB;
+  --bar: #17120F;
+  --focus: #F2936D;
+}
+
+:root[data-scheme="light"] {
+  --avatar-1: #CFE6D7; --name-1: #2A7553;
+  --avatar-2: #D6E2F5; --name-2: #3563A8;
+  --avatar-3: #F1D6E6; --name-3: #9A4383;
+  --avatar-4: #F7DCC6; --name-4: #A04A1A;
+  --avatar-5: #E0DAF7; --name-5: #5F4FC2;
+  --avatar-6: #CFE8E7; --name-6: #1C7272;
+  --avatar-7: #F4D3D0; --name-7: #AD3F36;
+  --avatar-8: #EDE5C0; --name-8: #6E600E;
+  --on-avatar: #1B1C1A;
+}
+:root[data-scheme="dark"] {
+  --avatar-1: #2F5A43; --name-1: #7FD1A8;
+  --avatar-2: #34507A; --name-2: #9DBEF0;
+  --avatar-3: #6A3A5E; --name-3: #E3A6D2;
+  --avatar-4: #7A4422; --name-4: #F2AE7E;
+  --avatar-5: #4B4189; --name-5: #B9AEF5;
+  --avatar-6: #245E5D; --name-6: #7FD3D1;
+  --avatar-7: #7A3530; --name-7: #F2A39C;
+  --avatar-8: #5E5418; --name-8: #D6C774;
+  --on-avatar: #F2F0EA;
+}
+
+/* Prairie: per-conversation hue. Set data-hue on the chat screen root and on list avatars. */
+:root[data-theme="prairie"][data-scheme="light"] [data-hue="cornflower"] {
+  --primary: #3E5AA8; --on-primary: #FFFFFF; --focus: #3E5AA8;
+  --primary-soft: #DCE3FF; --on-primary-soft: #0E1B42;
+  --bubble-mine: #DCE3FF; --on-bubble-mine: #0E1B42; --bubble-mine-meta: #4A5785; --tick-read: #3E5AA8;
+}
+:root[data-theme="prairie"][data-scheme="light"] [data-hue="poppy"] {
+  --primary: #B3361C; --on-primary: #FFFFFF; --focus: #B3361C;
+  --primary-soft: #FFDAD2; --on-primary-soft: #3D0A00;
+  --bubble-mine: #FFDAD2; --on-bubble-mine: #3D0A00; --bubble-mine-meta: #8A3A28; --tick-read: #B3361C;
+}
+:root[data-theme="prairie"][data-scheme="light"] [data-hue="buttercup"] {
+  --primary: #7A5900; --on-primary: #FFFFFF; --focus: #7A5900;
+  --primary-soft: #FFE7A3; --on-primary-soft: #261A00;
+  --bubble-mine: #FFE7A3; --on-bubble-mine: #261A00; --bubble-mine-meta: #6B5200; --tick-read: #7A5900;
+}
+:root[data-theme="prairie"][data-scheme="light"] [data-hue="sage"] {
+  --primary: #3F6A3A; --on-primary: #FFFFFF; --focus: #3F6A3A;
+  --primary-soft: #D2EBC8; --on-primary-soft: #0D2109;
+  --bubble-mine: #D2EBC8; --on-bubble-mine: #0D2109; --bubble-mine-meta: #3F5F38; --tick-read: #3F6A3A;
+}
+:root[data-theme="prairie"][data-scheme="light"] [data-hue="lavender"] {
+  --primary: #6B4FA0; --on-primary: #FFFFFF; --focus: #6B4FA0;
+  --primary-soft: #EBDDFF; --on-primary-soft: #22104A;
+  --bubble-mine: #EBDDFF; --on-bubble-mine: #22104A; --bubble-mine-meta: #5E4A86; --tick-read: #6B4FA0;
+}
+:root[data-theme="prairie"][data-scheme="light"] [data-hue="sea"] {
+  --primary: #1D6674; --on-primary: #FFFFFF; --focus: #1D6674;
+  --primary-soft: #CDE7EE; --on-primary-soft: #06262E;
+  --bubble-mine: #CDE7EE; --on-bubble-mine: #06262E; --bubble-mine-meta: #3F5F68; --tick-read: #1D6674;
+}
+:root[data-theme="prairie"][data-scheme="dark"] [data-hue="cornflower"] {
+  --primary: #B3C5FF; --on-primary: #0F2A6B; --focus: #B3C5FF;
+  --primary-soft: #2B3F7A; --on-primary-soft: #DCE3FF;
+  --bubble-mine: #2B3F7A; --on-bubble-mine: #DCE3FF; --bubble-mine-meta: #AEBCEB; --tick-read: #FFE07A;
+}
+:root[data-theme="prairie"][data-scheme="dark"] [data-hue="poppy"] {
+  --primary: #FFB4A2; --on-primary: #5C1405; --focus: #FFB4A2;
+  --primary-soft: #7A2A18; --on-primary-soft: #FFDAD2;
+  --bubble-mine: #7A2A18; --on-bubble-mine: #FFDAD2; --bubble-mine-meta: #F2B5A6; --tick-read: #FFE07A;
+}
+:root[data-theme="prairie"][data-scheme="dark"] [data-hue="buttercup"] {
+  --primary: #F2C14E; --on-primary: #3F2E00; --focus: #F2C14E;
+  --primary-soft: #5B4300; --on-primary-soft: #FFE7A3;
+  --bubble-mine: #5B4300; --on-bubble-mine: #FFE7A3; --bubble-mine-meta: #E6CB86; --tick-read: #B3E3FF;
+}
+:root[data-theme="prairie"][data-scheme="dark"] [data-hue="sage"] {
+  --primary: #A6D6A0; --on-primary: #0F3A10; --focus: #A6D6A0;
+  --primary-soft: #2F5129; --on-primary-soft: #D2EBC8;
+  --bubble-mine: #2F5129; --on-bubble-mine: #D2EBC8; --bubble-mine-meta: #B3D2AA; --tick-read: #FFE07A;
+}
+:root[data-theme="prairie"][data-scheme="dark"] [data-hue="lavender"] {
+  --primary: #D3BBFF; --on-primary: #3A2170; --focus: #D3BBFF;
+  --primary-soft: #52397F; --on-primary-soft: #EBDDFF;
+  --bubble-mine: #52397F; --on-bubble-mine: #EBDDFF; --bubble-mine-meta: #CDBBEA; --tick-read: #FFE07A;
+}
+:root[data-theme="prairie"][data-scheme="dark"] [data-hue="sea"] {
+  --primary: #88D1E2; --on-primary: #00363F; --focus: #88D1E2;
+  --primary-soft: #1B4A5A; --on-primary-soft: #D7EEF8;
+  --bubble-mine: #1B4A5A; --on-bubble-mine: #D7EEF8; --bubble-mine-meta: #A2C6D5; --tick-read: #FFE07A;
+}
+
+/* Accent colour chosen in Appearance: every theme, over the Prairie hues. */
+:root[data-accent="bleuet"][data-scheme="light"], :root[data-accent="bleuet"][data-scheme="light"] [data-hue] {
+  --primary: #3E5AA8; --on-primary: #FFFFFF; --focus: #3E5AA8;
+  --primary-soft: #DCE3FF; --on-primary-soft: #0E1B42;
+  --bubble-mine: #DCE3FF; --on-bubble-mine: #0E1B42; --bubble-mine-meta: #4A5785; --tick-read: #3E5AA8;
+}
+:root[data-accent="bleuet"][data-scheme="dark"], :root[data-accent="bleuet"][data-scheme="dark"] [data-hue] {
+  --primary: #B3C5FF; --on-primary: #0F2A6B; --focus: #B3C5FF;
+  --primary-soft: #2B3F7A; --on-primary-soft: #DCE3FF;
+  --bubble-mine: #2B3F7A; --on-bubble-mine: #DCE3FF; --bubble-mine-meta: #AEBCEB; --tick-read: #FFE07A;
+}
+:root[data-accent="ocean"][data-scheme="light"], :root[data-accent="ocean"][data-scheme="light"] [data-hue] {
+  --primary: #0B6A9E; --on-primary: #FFFFFF; --focus: #0B6A9E;
+  --primary-soft: #D3ECFA; --on-primary-soft: #062E45;
+  --bubble-mine: #D3ECFA; --on-bubble-mine: #062E45; --bubble-mine-meta: #2F5D78; --tick-read: #0B6A9E;
+}
+:root[data-accent="ocean"][data-scheme="dark"], :root[data-accent="ocean"][data-scheme="dark"] [data-hue] {
+  --primary: #8FD0F5; --on-primary: #063049; --focus: #8FD0F5;
+  --primary-soft: #124B6E; --on-primary-soft: #D3ECFA;
+  --bubble-mine: #124B6E; --on-bubble-mine: #D3ECFA; --bubble-mine-meta: #A8CDE3; --tick-read: #FFE07A;
+}
+:root[data-accent="lagon"][data-scheme="light"], :root[data-accent="lagon"][data-scheme="light"] [data-hue] {
+  --primary: #0B6E63; --on-primary: #FFFFFF; --focus: #0B6E63;
+  --primary-soft: #CDEFE9; --on-primary-soft: #06322C;
+  --bubble-mine: #CDEFE9; --on-bubble-mine: #06322C; --bubble-mine-meta: #2E5E57; --tick-read: #0B6E63;
+}
+:root[data-accent="lagon"][data-scheme="dark"], :root[data-accent="lagon"][data-scheme="dark"] [data-hue] {
+  --primary: #7ED8CB; --on-primary: #053A33; --focus: #7ED8CB;
+  --primary-soft: #11504A; --on-primary-soft: #CDEFE9;
+  --bubble-mine: #11504A; --on-bubble-mine: #CDEFE9; --bubble-mine-meta: #A6D3CC; --tick-read: #FFE07A;
+}
+:root[data-accent="prairie"][data-scheme="light"], :root[data-accent="prairie"][data-scheme="light"] [data-hue] {
+  --primary: #2F6E24; --on-primary: #FFFFFF; --focus: #2F6E24;
+  --primary-soft: #DCF2C8; --on-primary-soft: #173A10;
+  --bubble-mine: #DCF2C8; --on-bubble-mine: #173A10; --bubble-mine-meta: #3B5E30; --tick-read: #2F6E24;
+}
+:root[data-accent="prairie"][data-scheme="dark"], :root[data-accent="prairie"][data-scheme="dark"] [data-hue] {
+  --primary: #A8DD8E; --on-primary: #173A10; --focus: #A8DD8E;
+  --primary-soft: #2C5422; --on-primary-soft: #DCF2C8;
+  --bubble-mine: #2C5422; --on-bubble-mine: #DCF2C8; --bubble-mine-meta: #B5D4A6; --tick-read: #FFE07A;
+}
+:root[data-accent="moutarde"][data-scheme="light"], :root[data-accent="moutarde"][data-scheme="light"] [data-hue] {
+  --primary: #7A5600; --on-primary: #FFFFFF; --focus: #7A5600;
+  --primary-soft: #F6E7BC; --on-primary-soft: #3D2C02;
+  --bubble-mine: #F6E7BC; --on-bubble-mine: #3D2C02; --bubble-mine-meta: #6A5320; --tick-read: #7A5600;
+}
+:root[data-accent="moutarde"][data-scheme="dark"], :root[data-accent="moutarde"][data-scheme="dark"] [data-hue] {
+  --primary: #F0C95C; --on-primary: #3D2C02; --focus: #F0C95C;
+  --primary-soft: #5A440E; --on-primary-soft: #F6E7BC;
+  --bubble-mine: #5A440E; --on-bubble-mine: #F6E7BC; --bubble-mine-meta: #E2CC8E; --tick-read: #B3E3FF;
+}
+:root[data-accent="abricot"][data-scheme="light"], :root[data-accent="abricot"][data-scheme="light"] [data-hue] {
+  --primary: #A2461A; --on-primary: #FFFFFF; --focus: #A2461A;
+  --primary-soft: #FBDDCB; --on-primary-soft: #47200A;
+  --bubble-mine: #FBDDCB; --on-bubble-mine: #47200A; --bubble-mine-meta: #7E4A30; --tick-read: #A2461A;
+}
+:root[data-accent="abricot"][data-scheme="dark"], :root[data-accent="abricot"][data-scheme="dark"] [data-hue] {
+  --primary: #FFB38A; --on-primary: #47200A; --focus: #FFB38A;
+  --primary-soft: #6A3416; --on-primary-soft: #FBDDCB;
+  --bubble-mine: #6A3416; --on-bubble-mine: #FBDDCB; --bubble-mine-meta: #EDBFA5; --tick-read: #FFE07A;
+}
+:root[data-accent="coquelicot"][data-scheme="light"], :root[data-accent="coquelicot"][data-scheme="light"] [data-hue] {
+  --primary: #B0322A; --on-primary: #FFFFFF; --focus: #B0322A;
+  --primary-soft: #FAD5D1; --on-primary-soft: #4A1210;
+  --bubble-mine: #FAD5D1; --on-bubble-mine: #4A1210; --bubble-mine-meta: #8A3A33; --tick-read: #B0322A;
+}
+:root[data-accent="coquelicot"][data-scheme="dark"], :root[data-accent="coquelicot"][data-scheme="dark"] [data-hue] {
+  --primary: #FFA59C; --on-primary: #4A1210; --focus: #FFA59C;
+  --primary-soft: #6E2520; --on-primary-soft: #FAD5D1;
+  --bubble-mine: #6E2520; --on-bubble-mine: #FAD5D1; --bubble-mine-meta: #EDB2AB; --tick-read: #FFE07A;
+}
+:root[data-accent="framboise"][data-scheme="light"], :root[data-accent="framboise"][data-scheme="light"] [data-hue] {
+  --primary: #A32A5E; --on-primary: #FFFFFF; --focus: #A32A5E;
+  --primary-soft: #F8D3E2; --on-primary-soft: #45102A;
+  --bubble-mine: #F8D3E2; --on-bubble-mine: #45102A; --bubble-mine-meta: #7E3A58; --tick-read: #A32A5E;
+}
+:root[data-accent="framboise"][data-scheme="dark"], :root[data-accent="framboise"][data-scheme="dark"] [data-hue] {
+  --primary: #F7A0C4; --on-primary: #45102A; --focus: #F7A0C4;
+  --primary-soft: #64203F; --on-primary-soft: #F8D3E2;
+  --bubble-mine: #64203F; --on-bubble-mine: #F8D3E2; --bubble-mine-meta: #E6B0C6; --tick-read: #FFE07A;
+}
+:root[data-accent="lavande"][data-scheme="light"], :root[data-accent="lavande"][data-scheme="light"] [data-hue] {
+  --primary: #6446B0; --on-primary: #FFFFFF; --focus: #6446B0;
+  --primary-soft: #E5DCFA; --on-primary-soft: #2A1A50;
+  --bubble-mine: #E5DCFA; --on-bubble-mine: #2A1A50; --bubble-mine-meta: #5A4A86; --tick-read: #6446B0;
+}
+:root[data-accent="lavande"][data-scheme="dark"], :root[data-accent="lavande"][data-scheme="dark"] [data-hue] {
+  --primary: #C9B5FF; --on-primary: #2A1A50; --focus: #C9B5FF;
+  --primary-soft: #43327A; --on-primary-soft: #E5DCFA;
+  --bubble-mine: #43327A; --on-bubble-mine: #E5DCFA; --bubble-mine-meta: #C7BAEA; --tick-read: #FFE07A;
+}
+:root[data-accent="ardoise"][data-scheme="light"], :root[data-accent="ardoise"][data-scheme="light"] [data-hue] {
+  --primary: #4A5562; --on-primary: #FFFFFF; --focus: #4A5562;
+  --primary-soft: #E1E5EA; --on-primary-soft: #1D232A;
+  --bubble-mine: #E1E5EA; --on-bubble-mine: #1D232A; --bubble-mine-meta: #4A5562; --tick-read: #4A5562;
+}
+:root[data-accent="ardoise"][data-scheme="dark"], :root[data-accent="ardoise"][data-scheme="dark"] [data-hue] {
+  --primary: #C3CCD7; --on-primary: #1D232A; --focus: #C3CCD7;
+  --primary-soft: #39424D; --on-primary-soft: #E1E5EA;
+  --bubble-mine: #39424D; --on-bubble-mine: #E1E5EA; --bubble-mine-meta: #BAC3CE; --tick-read: #FFE07A;
+}
+
+/* Discreet bubbles ("coloured bubbles" off): my messages on a neutral surface. */
+:root[data-bubbles="plain"], :root[data-bubbles="plain"] [data-hue] {
+  --bubble-mine: var(--surface-3); --on-bubble-mine: var(--text); --bubble-mine-meta: var(--text-muted); --tick-read: var(--primary);
+}
+
+/* Chat wallpapers: gradient (--wall-bg) under the doodles (--wall-ink through img/doodles.svg). */
+:root[data-wall="prairie"][data-scheme="light"], :root[data-scheme="light"] [data-wall-preview="prairie"] { --wall-bg: radial-gradient(circle at 0% 0%, #D7E8A2, transparent 70%), radial-gradient(circle at 100% 0%, #A5D29A, transparent 70%), radial-gradient(circle at 100% 100%, #72B996, transparent 70%), radial-gradient(circle at 0% 100%, #C8DF92, transparent 70%), #D7E8A2; --wall-ink: #4E7A3A; --wall-ink-opacity: .3; }
+:root[data-wall="prairie"][data-scheme="dark"], :root[data-scheme="dark"] [data-wall-preview="prairie"] { --wall-bg: radial-gradient(circle at 0% 0%, #D7E8A22E, transparent 70%), radial-gradient(circle at 100% 0%, #A5D29A2E, transparent 70%), radial-gradient(circle at 100% 100%, #72B9962E, transparent 70%), radial-gradient(circle at 0% 100%, #C8DF922E, transparent 70%), #0C0D0C; --wall-ink: radial-gradient(circle at 0% 0%, #D7E8A2, transparent 70%), radial-gradient(circle at 100% 0%, #A5D29A, transparent 70%), radial-gradient(circle at 100% 100%, #72B996, transparent 70%), radial-gradient(circle at 0% 100%, #C8DF92, transparent 70%), #A5D29A; --wall-ink-opacity: .7; }
+:root[data-wall="lagon"][data-scheme="light"], :root[data-scheme="light"] [data-wall-preview="lagon"] { --wall-bg: radial-gradient(circle at 0% 0%, #B4EDE4, transparent 70%), radial-gradient(circle at 100% 0%, #8CCFE6, transparent 70%), radial-gradient(circle at 100% 100%, #B8E7CB, transparent 70%), radial-gradient(circle at 0% 100%, #86D3C6, transparent 70%), #B4EDE4; --wall-ink: #2C7A72; --wall-ink-opacity: .3; }
+:root[data-wall="lagon"][data-scheme="dark"], :root[data-scheme="dark"] [data-wall-preview="lagon"] { --wall-bg: radial-gradient(circle at 0% 0%, #B4EDE42E, transparent 70%), radial-gradient(circle at 100% 0%, #8CCFE62E, transparent 70%), radial-gradient(circle at 100% 100%, #B8E7CB2E, transparent 70%), radial-gradient(circle at 0% 100%, #86D3C62E, transparent 70%), #0C0D0C; --wall-ink: radial-gradient(circle at 0% 0%, #B4EDE4, transparent 70%), radial-gradient(circle at 100% 0%, #8CCFE6, transparent 70%), radial-gradient(circle at 100% 100%, #B8E7CB, transparent 70%), radial-gradient(circle at 0% 100%, #86D3C6, transparent 70%), #8CCFE6; --wall-ink-opacity: .7; }
+:root[data-wall="abricot"][data-scheme="light"], :root[data-scheme="light"] [data-wall-preview="abricot"] { --wall-bg: radial-gradient(circle at 0% 0%, #FFD8B8, transparent 70%), radial-gradient(circle at 100% 0%, #FFB9A2, transparent 70%), radial-gradient(circle at 100% 100%, #FFE4A8, transparent 70%), radial-gradient(circle at 0% 100%, #F7AFAE, transparent 70%), #FFD8B8; --wall-ink: #A2512E; --wall-ink-opacity: .3; }
+:root[data-wall="abricot"][data-scheme="dark"], :root[data-scheme="dark"] [data-wall-preview="abricot"] { --wall-bg: radial-gradient(circle at 0% 0%, #FFD8B82E, transparent 70%), radial-gradient(circle at 100% 0%, #FFB9A22E, transparent 70%), radial-gradient(circle at 100% 100%, #FFE4A82E, transparent 70%), radial-gradient(circle at 0% 100%, #F7AFAE2E, transparent 70%), #0C0D0C; --wall-ink: radial-gradient(circle at 0% 0%, #FFD8B8, transparent 70%), radial-gradient(circle at 100% 0%, #FFB9A2, transparent 70%), radial-gradient(circle at 100% 100%, #FFE4A8, transparent 70%), radial-gradient(circle at 0% 100%, #F7AFAE, transparent 70%), #FFB9A2; --wall-ink-opacity: .7; }
+:root[data-wall="lavande"][data-scheme="light"], :root[data-scheme="light"] [data-wall-preview="lavande"] { --wall-bg: radial-gradient(circle at 0% 0%, #DCCCFF, transparent 70%), radial-gradient(circle at 100% 0%, #BDB6F6, transparent 70%), radial-gradient(circle at 100% 100%, #F3CAE9, transparent 70%), radial-gradient(circle at 0% 100%, #C9D6FF, transparent 70%), #DCCCFF; --wall-ink: #6450AE; --wall-ink-opacity: .3; }
+:root[data-wall="lavande"][data-scheme="dark"], :root[data-scheme="dark"] [data-wall-preview="lavande"] { --wall-bg: radial-gradient(circle at 0% 0%, #DCCCFF2E, transparent 70%), radial-gradient(circle at 100% 0%, #BDB6F62E, transparent 70%), radial-gradient(circle at 100% 100%, #F3CAE92E, transparent 70%), radial-gradient(circle at 0% 100%, #C9D6FF2E, transparent 70%), #0C0D0C; --wall-ink: radial-gradient(circle at 0% 0%, #DCCCFF, transparent 70%), radial-gradient(circle at 100% 0%, #BDB6F6, transparent 70%), radial-gradient(circle at 100% 100%, #F3CAE9, transparent 70%), radial-gradient(circle at 0% 100%, #C9D6FF, transparent 70%), #BDB6F6; --wall-ink-opacity: .7; }
+:root[data-wall="aube"][data-scheme="light"], :root[data-scheme="light"] [data-wall-preview="aube"] { --wall-bg: radial-gradient(circle at 0% 0%, #FFCCDA, transparent 70%), radial-gradient(circle at 100% 0%, #CAD6FF, transparent 70%), radial-gradient(circle at 100% 100%, #FFE7C8, transparent 70%), radial-gradient(circle at 0% 100%, #E4CBFF, transparent 70%), #FFCCDA; --wall-ink: #8A5A86; --wall-ink-opacity: .3; }
+:root[data-wall="aube"][data-scheme="dark"], :root[data-scheme="dark"] [data-wall-preview="aube"] { --wall-bg: radial-gradient(circle at 0% 0%, #FFCCDA2E, transparent 70%), radial-gradient(circle at 100% 0%, #CAD6FF2E, transparent 70%), radial-gradient(circle at 100% 100%, #FFE7C82E, transparent 70%), radial-gradient(circle at 0% 100%, #E4CBFF2E, transparent 70%), #0C0D0C; --wall-ink: radial-gradient(circle at 0% 0%, #FFCCDA, transparent 70%), radial-gradient(circle at 100% 0%, #CAD6FF, transparent 70%), radial-gradient(circle at 100% 100%, #FFE7C8, transparent 70%), radial-gradient(circle at 0% 100%, #E4CBFF, transparent 70%), #CAD6FF; --wall-ink-opacity: .7; }
+:root[data-wall="ocean"][data-scheme="light"], :root[data-scheme="light"] [data-wall-preview="ocean"] { --wall-bg: radial-gradient(circle at 0% 0%, #A6CCF3, transparent 70%), radial-gradient(circle at 100% 0%, #86AFEA, transparent 70%), radial-gradient(circle at 100% 100%, #ADE0EC, transparent 70%), radial-gradient(circle at 0% 100%, #96BDDB, transparent 70%), #A6CCF3; --wall-ink: #2F5F96; --wall-ink-opacity: .3; }
+:root[data-wall="ocean"][data-scheme="dark"], :root[data-scheme="dark"] [data-wall-preview="ocean"] { --wall-bg: radial-gradient(circle at 0% 0%, #A6CCF32E, transparent 70%), radial-gradient(circle at 100% 0%, #86AFEA2E, transparent 70%), radial-gradient(circle at 100% 100%, #ADE0EC2E, transparent 70%), radial-gradient(circle at 0% 100%, #96BDDB2E, transparent 70%), #0C0D0C; --wall-ink: radial-gradient(circle at 0% 0%, #A6CCF3, transparent 70%), radial-gradient(circle at 100% 0%, #86AFEA, transparent 70%), radial-gradient(circle at 100% 100%, #ADE0EC, transparent 70%), radial-gradient(circle at 0% 100%, #96BDDB, transparent 70%), #86AFEA; --wall-ink-opacity: .7; }
+:root[data-wall="sable"][data-scheme="light"], :root[data-scheme="light"] [data-wall-preview="sable"] { --wall-bg: radial-gradient(circle at 0% 0%, #F0DFBD, transparent 70%), radial-gradient(circle at 100% 0%, #E3CCA6, transparent 70%), radial-gradient(circle at 100% 100%, #F6EAD0, transparent 70%), radial-gradient(circle at 0% 100%, #DCC6A4, transparent 70%), #F0DFBD; --wall-ink: #8B6B3E; --wall-ink-opacity: .3; }
+:root[data-wall="sable"][data-scheme="dark"], :root[data-scheme="dark"] [data-wall-preview="sable"] { --wall-bg: radial-gradient(circle at 0% 0%, #F0DFBD2E, transparent 70%), radial-gradient(circle at 100% 0%, #E3CCA62E, transparent 70%), radial-gradient(circle at 100% 100%, #F6EAD02E, transparent 70%), radial-gradient(circle at 0% 100%, #DCC6A42E, transparent 70%), #0C0D0C; --wall-ink: radial-gradient(circle at 0% 0%, #F0DFBD, transparent 70%), radial-gradient(circle at 100% 0%, #E3CCA6, transparent 70%), radial-gradient(circle at 100% 100%, #F6EAD0, transparent 70%), radial-gradient(circle at 0% 100%, #DCC6A4, transparent 70%), #E3CCA6; --wall-ink-opacity: .7; }
+:root[data-wall="menthe"][data-scheme="light"], :root[data-scheme="light"] [data-wall-preview="menthe"] { --wall-bg: radial-gradient(circle at 0% 0%, #C9EED6, transparent 70%), radial-gradient(circle at 100% 0%, #A8DFC3, transparent 70%), radial-gradient(circle at 100% 100%, #E0F3CC, transparent 70%), radial-gradient(circle at 0% 100%, #BAE6DB, transparent 70%), #C9EED6; --wall-ink: #3E7F62; --wall-ink-opacity: .3; }
+:root[data-wall="menthe"][data-scheme="dark"], :root[data-scheme="dark"] [data-wall-preview="menthe"] { --wall-bg: radial-gradient(circle at 0% 0%, #C9EED62E, transparent 70%), radial-gradient(circle at 100% 0%, #A8DFC32E, transparent 70%), radial-gradient(circle at 100% 100%, #E0F3CC2E, transparent 70%), radial-gradient(circle at 0% 100%, #BAE6DB2E, transparent 70%), #0C0D0C; --wall-ink: radial-gradient(circle at 0% 0%, #C9EED6, transparent 70%), radial-gradient(circle at 100% 0%, #A8DFC3, transparent 70%), radial-gradient(circle at 100% 100%, #E0F3CC, transparent 70%), radial-gradient(circle at 0% 100%, #BAE6DB, transparent 70%), #A8DFC3; --wall-ink-opacity: .7; }
+
+:root.scheme-light { color-scheme: light; }
+:root.scheme-dark { color-scheme: dark; }

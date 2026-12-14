@@ -1,0 +1,44 @@
+(* Echo linked devices, the certificate (web client, proto.js: shareConvs, personOf, onRequest),
+   symbolic model for ProVerif. Generated variants (see gen.py): CERT = over (group, device key) |
+   over the device key only ; CHECK = on | off.
+
+   Bob links a device in group g: cert = sign((g, spk(skD)), skB), carried in the device's credential.
+   Every member shows a leaf as "Bob's device" (same person, same safety code, messages shown as Bob's)
+   only if the certificate verifies with Bob's leaf key in that group.
+   The attacker controls the network AND the group's creator (it can put any leaf in the tree), and
+   can be a member: only the members' own check protects them.
+
+   Q: Carol shows a key as Bob's device in group g only if Bob certified that key for g. *)
+
+free c: channel.
+
+type sskey. type spkey.
+fun spk(sskey): spkey.
+fun sign(bitstring, sskey): bitstring.
+reduc forall m: bitstring, k: sskey; checksign(sign(m, k), spk(k)) = m.
+
+const lDev: bitstring [data].
+free skB: sskey [private].       (* Bob's leaf signature key *)
+
+event Certified(bitstring, spkey).
+event ShownAsBobsDevice(bitstring, spkey).
+
+query gr: bitstring, d: spkey; event(ShownAsBobsDevice(gr, d)) ==> event(Certified(gr, d)).
+
+let Bob() =
+  in(c, gr: bitstring);          (* any group Bob is in, chosen by the attacker *)
+  new skD: sskey;
+  event Certified(gr, spk(skD));
+  out(c, (spk(skD), CERT)).
+
+let Carol() =
+  new gr: bitstring;             (* Carol's group *)
+  out(c, gr);
+  in(c, (d: spkey, o: spkey, cert: bitstring));   (* a leaf put in the tree by the (malicious) creator *)
+  if o = spk(skB) then
+  CHECK
+  event ShownAsBobsDevice(gr, d).
+
+process
+  out(c, spk(skB));
+  ( !Bob() | !Carol() )

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<!-- No network access at all once loaded: the invite never leaves the browser. -->
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Invitation privée</title>
+<link rel="stylesheet" href="invite.css">
+</head>
+<body>
+<main>
+  <section id="error" hidden>
+    <h1>Lien d'invitation illisible</h1>
+    <p id="error-detail"></p>
+    <p>Demandez à la personne qui vous a invité de vous renvoyer le lien complet.
+       S'il a déjà été ouvert dans cet onglet puis effacé, rouvrez-le depuis le message reçu.</p>
+  </section>
+
+  <section id="invite" hidden>
+    <p class="eyebrow">Invitation à une conversation privée</p>
+    <h1><span id="inviter"></span> vous invite à discuter</h1>
+    <p class="lede">Vos échanges seront chiffrés de bout en bout. Vous n'avez pas besoin de créer
+      de compte chez nous : il n'y a pas de « nous ». Une fois chargée, cette page ne contacte aucun serveur.</p>
+
+    <ol class="steps">
+      <li>
+        <h2>Ouvrez l'invitation dans une application de messagerie compatible</h2>
+        <p class="hint">Delta Chat, ArcaneChat ou tout client chatmail. Si l'application n'est pas installée,
+          installez-la d'abord, puis revenez ici.</p>
+        <div class="actions">
+          <a id="open-app" class="button primary" href="#">Ouvrir dans l'application</a>
+          <button id="copy" class="button" type="button">Copier l'invitation</button>
+        </div>
+        <p class="hint" id="copied" hidden>Copiée. Dans l'application, choisissez « Scanner un QR code » puis
+          « Coller depuis le presse-papiers ».</p>
+        <details>
+          <summary>Pas encore d'application ?</summary>
+          <ul class="install">
+            <li><a href="https://delta.chat/download" rel="noopener">Delta Chat</a> — Android, iOS, ordinateur</li>
+            <li><a href="https://arcanechat.me" rel="noopener">ArcaneChat</a> — Android, iOS, ordinateur</li>
+          </ul>
+          <p class="hint">À l'installation, l'application vous propose de créer un profil :
+            nom et photo seulement, sans numéro ni adresse email.</p>
+        </details>
+      </li>
+      <li id="qr-step">
+        <h2>Sur ordinateur ? Scannez ce code avec votre téléphone</h2>
+        <div id="qr" class="qr" role="img" aria-label="QR code de l'invitation"></div>
+      </li>
+      <li>
+        <h2>Vérifiez que c'est bien <span class="inviter-again"></span></h2>
+        <p>Une fois la conversation ouverte, l'application affiche l'empreinte de la clé de
+          <span class="inviter-again"></span> (menu du contact → « Chiffrement »). Elle doit commencer par :</p>
+        <p class="fingerprint" id="fpr"></p>
+        <p class="hint">Pour une vraie certitude, comparez l'empreinte complète par téléphone ou de vive voix.
+          Ce lien a voyagé par un canal non chiffré : quiconque l'a intercepté pourrait l'utiliser avant vous.</p>
+      </li>
+    </ol>
+
+    <details class="privacy">
+      <summary>Comment ça marche, et ce que ça ne protège pas</summary>
+      <ul>
+        <li>Le lien contient l'empreinte de la clé de <span class="inviter-again"></span> et un secret à usage
+          d'invitation. Tout est après le « # » : votre navigateur ne l'envoie pas au serveur qui héberge cette page.</li>
+        <li>L'application échange ensuite des clés avec <span class="inviter-again"></span> via des relais de
+          messagerie (<span id="relays"></span>). Les relais voient qui écrit à qui et quand, pas le contenu.</li>
+        <li>Ce lien est personnel. Si vous le transférez, la personne qui l'utilise sera prise pour vous.</li>
+        <li>Cette page efface le lien de l'historique du navigateur après ouverture.</li>
+      </ul>
+    </details>
+  </section>
+</main>
+<footer><p>OpenContact — preuve de concept. Page statique, sans traceur ni requête réseau.</p></footer>
+<script src="vendor/qrcode-generator-1.4.4.js"></script>
+<script src="invite.js"></script>
+</body>
+</html>

@@ -1,0 +1,91 @@
+(* Echo invitation protocol (web client, proto.js), symbolic model for ProVerif.
+   Generated variants (see gen.py): LINK = private | public ; FPR_CHECK = on | off ; SIGCHECK = on | off.
+
+   Alice -> Bob  link (out of band):     s, f = h(spk(skA))
+   Alice -> net  hello:   senc(m0, kdf(s, hello))
+   Bob   -> net  join:    senc((pk(dkB), spk(skB), sign((pk(dkB), spk(skB)), skB)), kdf(s, join))
+   Alice -> net  welcome: senc((aenc(gs, pk(dkB)), sign((h2(gs), pk(dkB)), skA), spk(skA)), kdf(s, welcome))
+   Alice -> net  msg:     senc(mA, kdf(gs, msg))
+
+   The Welcome signature by the inviter over (Welcome, invitee KeyPackage, metadata) is what Q3
+   relies on. The first version of the code did NOT have it (any group member could sign the
+   GroupInfo): found by the 6 Dec 2026 code review, fixed in proto.js (sealedWelcome).
+
+   MLS is abstracted: gs stands for the epoch secrets delivered by the Welcome (HPKE to Bob's
+   KeyPackage init key), the signed GroupInfo binds them and Bob's leaf, signed by the creator. *)
+
+free c: channel.
+free link: channel LINKMODE.
+
+type skey. type pkey. type sskey. type spkey. type key.
+
+fun pk(skey): pkey.
+fun aenc(bitstring, pkey): bitstring.
+reduc forall m: bitstring, k: skey; adec(aenc(m, pk(k)), k) = m.
+
+fun spk(sskey): spkey.
+fun sign(bitstring, sskey): bitstring.
+reduc forall m: bitstring, k: sskey; checksign(sign(m, k), spk(k)) = m.
+
+fun senc(bitstring, key): bitstring.
+reduc forall m: bitstring, k: key; sdec(senc(m, k), k) = m.
+
+fun kdf(bitstring, bitstring): key.
+fun h(spkey): bitstring.
+fun h2(bitstring): bitstring.
+
+const lJoin, lWelcome, lHello, lMsg: bitstring [data].
+
+free mA: bitstring [private].   (* a message Alice writes in the new conversation *)
+free m0: bitstring [private].   (* the first message carried by the invitation *)
+free skA: sskey [private].      (* Alice's signature key (her leaf key in the code) *)
+
+event AliceSentLink(spkey, bitstring).
+event BobSentJoin(bitstring, pkey).
+event AliceAcceptedJoin(bitstring, pkey).
+event AliceCreated(spkey, bitstring, pkey).
+event BobJoined(bitstring, bitstring, pkey).   (* fingerprint from Bob's link, group secret, Bob's key *)
+
+(* Q1 Q2 confidentiality of the first message and of conversation messages *)
+query attacker(m0).
+query attacker(mA).
+(* Q3 when Bob's link carries Alice's fingerprint, Bob only joins a group Alice created for his KeyPackage.
+   (A link carrying the attacker's own fingerprint legitimately leads to the attacker's group: not an attack.) *)
+query g: bitstring, p: pkey; event(BobJoined(h(spk(skA)), g, p)) ==> event(AliceCreated(spk(skA), g, p)).
+(* Q4 every join Alice accepts was sent by an honest invitee holding the link, once *)
+query s: bitstring, p: pkey; inj-event(AliceAcceptedJoin(s, p)) ==> inj-event(BobSentJoin(s, p)).
+
+let Alice() =
+  new s: bitstring;
+  event AliceSentLink(spk(skA), s);
+  out(link, (s, h(spk(skA))));
+  out(c, senc(m0, kdf(s, lHello)));
+  in(c, j: bitstring);
+  let (pkBi: pkey, spkB: spkey, sigB: bitstring) = sdec(j, kdf(s, lJoin)) in
+  let (p1: pkey, sp1: spkey) = checksign(sigB, spkB) in
+  if p1 = pkBi && sp1 = spkB then
+  event AliceAcceptedJoin(s, pkBi);
+  new gs: bitstring;
+  event AliceCreated(spk(skA), gs, pkBi);
+  out(c, senc((aenc(gs, pkBi), sign((h2(gs), pkBi), skA), spk(skA)), kdf(s, lWelcome)));
+  out(c, senc(mA, kdf(gs, lMsg))).
+
+let Bob() =
+  in(link, (s: bitstring, f: bitstring));
+  new dkB: skey;
+  new skB: sskey;
+  event BobSentJoin(s, pk(dkB));
+  out(c, senc((pk(dkB), spk(skB), sign((pk(dkB), spk(skB)), skB)), kdf(s, lJoin)));
+  in(c, w: bitstring);
+  let (eg: bitstring, gsig: bitstring, spkA: spkey) = sdec(w, kdf(s, lWelcome)) in
+  FPRCHECK
+  let gs = adec(eg, dkB) in
+  SIGCHECK
+  event BobJoined(f, gs, pk(dkB));
+  (* Bob reads the conversation *)
+  in(c, x: bitstring);
+  let m = sdec(x, kdf(gs, lMsg)) in 0.
+
+process
+  out(c, spk(skA));   (* Alice's public signature key is public *)
+  ( !Alice() | !Bob() )

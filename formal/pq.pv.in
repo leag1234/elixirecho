@@ -1,0 +1,130 @@
+(* Echo against a quantum computer: the invitation and the first conversation messages (proto.js),
+   with the post-quantum suite MLS_256_XWING_AES256GCM_SHA256_MLDSA65 or the older
+   MLS_256_XWING_AES128GCM_SHA256_Ed25519, symbolic model for ProVerif.
+   Generated variants (see gen.py): signature suite (ML-DSA-65 | Ed25519), when the attacker gets a
+   quantum computer (later | now), key exchange (X-Wing | X25519 alone, control).
+
+   A quantum computer is modelled as a token qt: whoever holds it can compute the private key of any
+   classical public key (X25519, Ed25519), never of an ML-KEM or ML-DSA key. "Later" = the attacker
+   records everything now and gets qt only once the protocol is over (phase 1: store now, decrypt later).
+   The SMS or email provider that carried the link can keep it: in the "later" variants the attacker also
+   gets the link then (LINKLATER), so the link's seal on the Welcome does not hide the group secret.
+   "Now" = the attacker has qt from the start and can impersonate in real time.
+
+   Alice -> Bob  link (out of band; secret, or intercepted by the attacker): s, f = h(SPK(skA))
+   Bob   -> net  join:    senc((kp, sig), kdf(s, join)), kp = (pkC(dcB), pkQ(dqB), SPK(skB)) signed by skB
+   Alice -> net  welcome: senc((ct, sign((h2(gs), kp), skA), SPK(skA)), kdf(s, welcome))
+                 ct = X-Wing encapsulation to Bob's init key: (aencC(ssC, pkC), aencQ(ssQ, pkQ)),
+                 gs sealed with the key derived from both shared secrets (classical and ML-KEM)
+   Alice -> net  msg:     senc(mA, kdf(gs, msg)),  Bob -> net  senc(mB, kdf(gs, msg))
+   Alice -> net  commit:  (aencC(ss2C, pkC), aencQ(ss2Q, pkQ), senc(cs2, kdf2(ss2C, ss2Q))), then
+                          senc(mA2, kdf(next(gs, cs2), msg))
+   The Welcome is also sealed with the link secret, so for it alone the key exchange is not the only
+   protection; every later commit (renewals every 24 h, members added or removed) relies on X-Wing alone.
+
+   Bob checks that the Welcome's signature key has the link's fingerprint f, then the signature.
+   With an intercepted link, the attacker can answer in Bob's place (a bearer secret, as in invite.pv):
+   what must still hold is P3, that the real Bob only joins Alice's group.
+
+   The link secret s and the message keys are symmetric (AES-256, SHA-256): a quantum computer only
+   halves their strength, so they are not breakable here. *)
+
+free c: channel.
+free link: channel LINKMODE.
+
+type key.
+(* classical: X25519 key exchange, Ed25519 signatures *)
+type skC. type pkCt. type sskC. type spkCt.
+(* post-quantum: ML-KEM-768 key exchange, ML-DSA-65 signatures *)
+type skQ. type pkQt. type sskQ. type spkQt.
+
+const qt: bitstring [private].  (* the quantum computer *)
+
+fun pkC(skC): pkCt.
+fun aencC(bitstring, pkCt): bitstring.
+reduc forall m: bitstring, k: skC; adecC(aencC(m, pkC(k)), k) = m.
+reduc forall k: skC; qbreakC(pkC(k), qt) = k.
+
+fun pkQ(skQ): pkQt.
+fun aencQ(bitstring, pkQt): bitstring.
+reduc forall m: bitstring, k: skQ; adecQ(aencQ(m, pkQ(k)), k) = m.
+
+fun spkC(sskC): spkCt.
+fun signC(bitstring, sskC): bitstring.
+reduc forall m: bitstring, k: sskC; checkC(signC(m, k), spkC(k)) = m.
+reduc forall k: sskC; qbreakS(spkC(k), qt) = k.
+
+fun spkQ(sskQ): spkQt.
+fun signQ(bitstring, sskQ): bitstring.
+reduc forall m: bitstring, k: sskQ; checkQ(signQ(m, k), spkQ(k)) = m.
+
+fun senc(bitstring, key): bitstring.
+reduc forall m: bitstring, k: key; sdec(senc(m, k), k) = m.
+
+fun kdf(bitstring, bitstring): key.
+fun next(bitstring, bitstring): bitstring.
+fun kdf2(bitstring, bitstring): key.
+fun kdf1(bitstring): key.
+fun h(SPKT): bitstring.
+fun h2(bitstring): bitstring.
+
+const lJoin, lWelcome, lMsg: bitstring [data].
+
+free mA, mB: bitstring [private].   (* written by Alice and by Bob in the new conversation *)
+free mA2: bitstring [private].      (* written by Alice after the next key renewal *)
+free skA: SSKT [private].           (* Alice's signature key, in the conversation's suite *)
+
+event AliceCreated(SPKT, bitstring, bitstring).
+event BobJoined(bitstring, bitstring, bitstring).   (* fingerprint from the link, group secret, KeyPackage *)
+
+(* P1 P2 what Alice and Bob write stays confidential *)
+query attacker(mA).
+query attacker(mB).
+(* P4 what Alice writes after the next key renewal stays confidential (the commit is not sealed by the link) *)
+query attacker(mA2).
+(* P3 Bob only joins a group Alice created for his KeyPackage *)
+query g: bitstring, k: bitstring; event(BobJoined(h(SPK(skA)), g, k)) ==> event(AliceCreated(SPK(skA), g, k)).
+
+let Alice() =
+  new s: bitstring;
+  out(link, (s, h(SPK(skA))));
+  in(c, j: bitstring);
+  let (kp: bitstring, sg: bitstring) = sdec(j, kdf(s, lJoin)) in
+  let (pc: pkCt, pq: pkQt, spB: SPKT) = kp in
+  if CHECK(sg, spB) = kp then
+  new gs: bitstring;
+  new ssC: bitstring;
+  new ssQ: bitstring;
+  event AliceCreated(SPK(skA), gs, kp);
+  out(c, senc(((aencC(ssC, pc), aencQ(ssQ, pq), senc(gs, KEMKEY)), SIGN((h2(gs), kp), skA), SPK(skA)), kdf(s, lWelcome)));
+  out(c, senc(mA, kdf(gs, lMsg)));
+  (* the next commit (renewal): a fresh commit secret encapsulated to Bob's leaf key, nothing else around it *)
+  new cs2: bitstring;
+  new ss2C: bitstring;
+  new ss2Q: bitstring;
+  out(c, (aencC(ss2C, pc), aencQ(ss2Q, pq), senc(cs2, KEMKEY2)));
+  out(c, senc(mA2, kdf(next(gs, cs2), lMsg)));
+  LINKLATER.
+
+let Bob() =
+  in(link, (s: bitstring, f: bitstring));
+  new dcB: skC;
+  new dqB: skQ;
+  new skB: SSKT;
+  let kp = (pkC(dcB), pkQ(dqB), SPK(skB)) in
+  out(c, senc((kp, SIGN(kp, skB)), kdf(s, lJoin)));
+  in(c, w: bitstring);
+  let ((ec: bitstring, eq: bitstring, eg: bitstring), gsig: bitstring, spA: SPKT) = sdec(w, kdf(s, lWelcome)) in
+  if h(spA) = f then
+  let ssC = adecC(ec, dcB) in
+  let ssQ = adecQ(eq, dqB) in
+  let gs = sdec(eg, KEMKEY) in
+  let (hg: bitstring, k: bitstring) = CHECK(gsig, spA) in
+  if hg = h2(gs) && k = kp then
+  event BobJoined(f, gs, kp);
+  out(c, senc(mB, kdf(gs, lMsg))).
+
+process
+  QUANTUMNOW
+  out(c, SPK(skA));   (* Alice's public signature key is public *)
+  ( Alice() | Bob() | QUANTUMLATER )

@@ -1,0 +1,40 @@
+(* Echo strict mode: an ephemeral message, erased, then the device is stolen (web client, proto.js:
+   strict, gone, online-only delivery; ts-mls secretTree.js), symbolic model for ProVerif.
+   Generated variant (see gen.py): STOLEN = what the thief finds on Bob's device after the erasing.
+
+   MLS message keys come from a hash chain per sender and per epoch (the secret tree):
+     key of generation g = kdf(r_g, key), r_{g+1} = adv(r_g)
+   ts-mls keeps only the next chain secret, deletes each message key once used, and keeps the keys of
+   generations it skipped (a message not received yet: up to 10) and the secret trees of 4 past epochs.
+
+   Alice -> net   in epoch 1: senc(m, kdf(r0, key))     (ephemeral message, online only: kind 21445)
+   Alice -> net   senc(n, kdf(r1, key))                 (next message, a regular one)
+   Bob   reads both, then the countdown ends: erasing on every device, gone {refs}, key renewal (commit)
+   The attacker controls the network and keeps a copy of everything (a relay can keep an ephemeral event
+   even though it is not supposed to). In phase 1 it steals Bob's device: STOLEN.
+
+   Device "phone" read m: it holds adv(adv(r0)) and the new epoch's secret.
+   Device "laptop" was offline when m was sent (online only: m never reached it), then received n:
+   ts-mls derived r0 -> r1 to read n and kept the key of generation 0 for m, which will never come. *)
+
+free c: channel.
+
+type key.
+fun kdf(bitstring, bitstring): key.
+fun adv(bitstring): bitstring.
+fun senc(bitstring, key): bitstring.
+reduc forall x: bitstring, k: key; sdec(senc(x, k), k) = x.
+const lKey: bitstring [data].
+
+free r0: bitstring [private].   (* Alice's chain secret at generation 0 in epoch 1 *)
+free e2: bitstring [private].   (* the epoch secret after the renewal that follows the erasing *)
+free m, n: bitstring [private]. (* the ephemeral message, and the next one *)
+
+(* E1 once erased, the ephemeral message stays secret even if the device is stolen afterwards *)
+query attacker(m).
+
+process
+  out(c, senc(m, kdf(r0, lKey)));
+  out(c, senc(n, kdf(adv(r0), lKey)));
+  phase 1;
+  out(c, STOLEN)

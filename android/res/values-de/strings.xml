@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="new_message">Neue Nachricht</string>
+    <string name="channel_messages">Nachrichten</string>
+    <string name="incoming_call">Eingehender Anruf</string>
+    <string name="ongoing_call">Anruf läuft</string>
+    <string name="hang_up">Auflegen</string>
+    <string name="channel_calls">Anrufe</string>
+    <string name="channel_ongoing_call">Laufender Anruf</string>
+    <string name="call_connecting">Anruf wird empfangen und entschlüsselt…</string>
+    <string name="tor_title">Tor</string>
+    <string name="tor_connecting">Verbindung zum Tor-Netzwerk…</string>
+    <string name="tor_failed">Tor konnte nicht starten: Echo bleibt so lange offline (Einstellungen, um den Tor-Modus zu verlassen).</string>
+</resources>

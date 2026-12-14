@@ -1,0 +1,60 @@
+# Echo web app (static files, no cookies, no access log). HTTPS is added by certbot --nginx.
+# Served from /var/www/elixirecho, filled by tools/deploy-site.sh (rsync, no root needed).
+server {
+    server_name elixirecho.org www.elixirecho.org;
+
+    root /var/www/elixirecho;
+    index index.html;
+    charset utf-8;
+
+    # Echo keeps no record of who uses it: no access log (errors only).
+    access_log off;
+    error_log /var/log/nginx/elixirecho_error.log warn;
+
+    add_header X-Content-Type-Options nosniff always;
+
+    add_header Content-Security-Policy "frame-ancestors 'none'" always; # never inside another site's frame
+
+    add_header X-Frame-Options DENY always;
+    add_header Referrer-Policy no-referrer always;
+
+
+    location / {
+        try_files $uri $uri/ =404;
+    }
+
+    # The code check (service worker, signed manifest) and the app's update check need the latest files.
+    location ~ (sw\.js|manifest\.json|manifest\.sig|android\.json)$ {
+        add_header Cache-Control "no-cache" always;
+        add_header X-Content-Type-Options nosniff always;
+        add_header Content-Security-Policy "frame-ancestors 'none'" always; # never inside another site's frame
+        add_header X-Frame-Options DENY always;
+        add_header Referrer-Policy no-referrer always;
+        try_files $uri =404;
+    }
+
+    # Types missing from nginx's default list.
+    location ~ \.webmanifest$ {
+        default_type application/manifest+json;
+        add_header X-Content-Type-Options nosniff always;
+        add_header Content-Security-Policy "frame-ancestors 'none'" always; # never inside another site's frame
+        add_header X-Frame-Options DENY always;
+        try_files $uri =404;
+    }
+    location ~ \.apk$ {
+        default_type application/vnd.android.package-archive;
+        add_header Cache-Control "no-cache" always;
+        add_header X-Content-Type-Options nosniff always;
+        add_header Content-Security-Policy "frame-ancestors 'none'" always; # never inside another site's frame
+        add_header X-Frame-Options DENY always;
+        try_files $uri =404;
+    }
+    # Android App Links: Echo links open in the app (signed with the key named in this file).
+    location = /.well-known/assetlinks.json {
+        default_type application/json;
+        try_files $uri =404;
+    }
+
+    listen 80;
+    listen [::]:80;
+}

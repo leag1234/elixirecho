@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Blossom probe</title>
+<script type="importmap">
+{ "imports": {
+  "@noble/hashes/": "../vendor/@noble/hashes/",
+  "@noble/curves/": "../vendor/@noble/curves/"
+} }
+</script>
+</head>
+<body>
+<pre id="out">probing…</pre>
+<script type="module">
+// Which public Blossom (BUD-01/02) servers accept an upload signed by a throw-away key, from a
+// browser (CORS), and serve it back byte-identical? Uploads are random bytes (like our ciphertext).
+import { signEvent } from "../src/nostr.js";
+
+const candidates = (new URLSearchParams(location.search).get("s") || [
+  "https://blossom.primal.net", "https://cdn.satellite.earth", "https://nostr.download", "https://blossom.band",
+  "https://blossom.oxtr.dev", "https://files.v0l.io", "https://cdn.nostrcheck.me", "https://nostrmedia.com",
+  "https://blossom.nostr.build", "https://cdn.hzrd149.com", "https://nosto.re", "https://blossom.f7z.io",
+  "https://blossom.yakihonne.com", "https://blossom.poster.place",
+].join(",")).split(",");
+
+const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
+const sha = async (u8) => hex(await crypto.subtle.digest("SHA-256", u8));
+function randBytes(n) {
+  const u8 = new Uint8Array(n);
+  for (let i = 0; i < n; i += 65536) crypto.getRandomValues(u8.subarray(i, Math.min(n, i + 65536)));
+  return u8;
+}
+function auth(x, verb = "upload") {
+  const evt = signEvent({ kind: 24242, content: `OpenContact probe ${verb}`, tags: [["t", verb], ["x", x], ["expiration", String(Math.floor(Date.now() / 1000) + 600)]] });
+  return "Nostr " + btoa(JSON.stringify(evt));
+}
+const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), ms))]);
+
+async function tryUpload(base, size) {
+  const r = { size };
+  const body = randBytes(size);
+  const x = await sha(body);
+  const t0 = performance.now();
+  try {
+    const res = await withTimeout(fetch(`${base}/upload`, { method: "PUT", body, headers: { Authorization: auth(x), "Content-Type": "application/octet-stream" } }), 30000);
+    r.status = res.status;
+    r.reason = res.headers.get("X-Reason") || "";
+    const text = await res.text();
+    if (!res.ok) { r.reason ||= text.slice(0, 120); return r; }
+    const desc = JSON.parse(text);
+    r.upMs = Math.round(performance.now() - t0);
+    r.url = desc.url;
+    const t1 = performance.now();
+    const back = new Uint8Array(await (await withTimeout(fetch(desc.url || `${base}/${x}`), 30000)).arrayBuffer());
+    r.downMs = Math.round(performance.now() - t1);
+    r.intact = (await sha(back)) === x;
+    r.hashMatches = desc.sha256 === x;
+  } catch (e) { r.error = String(e.message || e); }
+  return r;
+}
+
+async function probe(base) {
+  const out = { base };
+  out.small = await tryUpload(base, 32 * 1024);
+  if (out.small.intact) out.medium = await tryUpload(base, 600 * 1024);
+  if (out.medium?.intact) out.large = await tryUpload(base, 5 * 1024 * 1024);
+  return out;
+}
+
+const results = await Promise.all(candidates.map(probe));
+window.probe = results;
+const line = (r) => r ? (r.intact ? `OK ${Math.round(r.size / 1024)}K up ${r.upMs}ms down ${r.downMs}ms` : `KO ${r.status || ""} ${r.reason || r.error || ""}`.trim()) : "-";
+document.getElementById("out").textContent = results.map((r) => `${r.base}\n   32K: ${line(r.small)}\n  600K: ${line(r.medium)}\n    5M: ${line(r.large)}`).join("\n");
+</script>
+</body>
+</html>

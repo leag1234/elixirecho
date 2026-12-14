@@ -1,0 +1,93 @@
+(* Echo key renewal (web client, proto.js: _requestRekey, onRekeyRequest, onControl),
+   symbolic model for ProVerif. Generated variants (see gen.py): LEAK = what the attacker steals
+   from member B's device at epoch 0 ; EPOCHCHECK = on | off.
+
+   Protocol (member B, creator A, another member C):
+   B -> net  request: senc((pk(dkNew), sign((epoch, pk(dkNew)), skB)), kdf(e, ctl))
+             (the code signs "oc/v1/rekey|groupId|epoch|leaf|KeyPackage" with B's leaf signature key,
+              the same key across renewals so the safety code stays stable)
+   A         checks the signature with B's key in the tree, and that the request is for the current epoch,
+             commits Remove(B) + Add(new KeyPackage): fresh commit secret cs, e' = next(e, cs)
+   A -> C    aenc(cs, pk(dkC))                     (path secret to the other members)
+   A -> B    senc((aenc(e', pk(dkNew)), sign((h(e'), pk(dkNew)), skA)), kdf(e, welcome))
+   The epoch is abstracted by h(e): unique per epoch, like (groupId, epoch number) in the code.
+
+   Scenario: at epoch 0 the attacker copies B's local state (LEAK). B renews twice: the first renewal
+   may already be compromised (its pending KeyPackage can be part of the stolen state), the second
+   one is made after the theft. Post-compromise security = the attacker cannot read epoch 2. *)
+
+free c: channel.
+
+type skey. type pkey. type sskey. type spkey. type key.
+
+fun pk(skey): pkey.
+fun aenc(bitstring, pkey): bitstring.
+reduc forall m: bitstring, k: skey; adec(aenc(m, pk(k)), k) = m.
+
+fun spk(sskey): spkey.
+fun sign(bitstring, sskey): bitstring.
+reduc forall m: bitstring, k: sskey; checksign(sign(m, k), spk(k)) = m.
+
+fun senc(bitstring, key): bitstring.
+reduc forall m: bitstring, k: key; sdec(senc(m, k), k) = m.
+
+fun kdf(bitstring, bitstring): key.
+fun next(bitstring, bitstring): bitstring.
+fun h(bitstring): bitstring.
+
+const lMsg, lCtl, lWel: bitstring [data].
+
+free skA, skB: sskey [private].   (* signature keys of the creator and of B *)
+free dkC: skey [private].         (* another member's leaf key, never compromised *)
+free e0: bitstring [private].     (* epoch 0 secret *)
+free dkB0, dkB1: skey [private].  (* B's leaf key at epoch 0, and the KeyPackage of its first renewal *)
+free m1, m2: bitstring [private]. (* written by the creator in epochs 1 and 2 *)
+
+(* R1 epoch 1 stays confidential: expected false when the first pending KeyPackage was stolen *)
+query attacker(m1).
+(* R2 post-compromise security: epoch 2, after a renewal made after the theft, stays confidential *)
+query attacker(m2).
+
+let Creator() =
+  (* epoch 0 -> 1 *)
+  in(c, r1: bitstring);
+  let (pn1: pkey, sg1: bitstring) = sdec(r1, kdf(e0, lCtl)) in
+  let (he1: bitstring, pc1: pkey) = checksign(sg1, spk(skB)) in
+  EPOCHCHECK0
+  if pc1 = pn1 then
+  new cs1: bitstring;
+  let e1 = next(e0, cs1) in
+  out(c, aenc(cs1, pk(dkC)));
+  out(c, senc((aenc(e1, pn1), sign((h(e1), pn1), skA)), kdf(e0, lWel)));
+  out(c, senc(m1, kdf(e1, lMsg)));
+  (* epoch 1 -> 2 *)
+  in(c, r2: bitstring);
+  let (pn2: pkey, sg2: bitstring) = sdec(r2, kdf(e1, lCtl)) in
+  let (he2: bitstring, pc2: pkey) = checksign(sg2, spk(skB)) in
+  EPOCHCHECK1
+  if pc2 = pn2 then
+  new cs2: bitstring;
+  let e2 = next(e1, cs2) in
+  out(c, aenc(cs2, pk(dkC)));
+  out(c, senc((aenc(e2, pn2), sign((h(e2), pn2), skA)), kdf(e1, lWel)));
+  out(c, senc(m2, kdf(e2, lMsg))).
+
+let MemberB() =
+  out(c, senc((pk(dkB1), sign((h(e0), pk(dkB1)), skB)), kdf(e0, lCtl)));
+  LEAK
+  in(c, w1: bitstring);
+  let (x1: bitstring, g1: bitstring) = sdec(w1, kdf(e0, lWel)) in
+  let e1 = adec(x1, dkB1) in
+  let (hg1: bitstring, p1: pkey) = checksign(g1, spk(skA)) in
+  if hg1 = h(e1) && p1 = pk(dkB1) then
+  new dkB2: skey;   (* second renewal, after the theft *)
+  out(c, senc((pk(dkB2), sign((h(e1), pk(dkB2)), skB)), kdf(e1, lCtl)));
+  in(c, w2: bitstring);
+  let (x2: bitstring, g2: bitstring) = sdec(w2, kdf(e1, lWel)) in
+  let e2 = adec(x2, dkB2) in
+  let (hg2: bitstring, p2: pkey) = checksign(g2, spk(skA)) in
+  if hg2 = h(e2) && p2 = pk(dkB2) then 0.
+
+process
+  out(c, (spk(skA), spk(skB), pk(dkC), pk(dkB0)));   (* the ratchet tree is public *)
+  ( Creator() | MemberB() )

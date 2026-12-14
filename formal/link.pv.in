@@ -1,0 +1,66 @@
+(* Echo linked devices, the channel (web client, proto.js: startLink, acceptLink, onLinkEvent),
+   symbolic model for ProVerif. Generated variants (see gen.py): QR = seen only by the scanning device |
+   also seen by the attacker | chosen by the attacker ; ECDH = on | off ; CONFIRM = on | off.
+
+   New device N (the PC)                                   Existing device O (the phone)
+   QR: s, g^n         ------ camera (authentic) ------>
+                      <----- net: g^o, senc(hello, k) ---  k = kdf(g^(n o), s)
+                      <----- net: senc(history, k) ------  history = messages + the KeyPackages
+                                                           (private keys) of N, certified by O
+   the user compares code(k) on both screens (CONFIRM)
+   N later shares its own new conversations back: senc(mN, k)
+
+   Q1 history stays confidential; Q2 what N shares back reaches nobody else than O;
+   Q3 N only accepts a channel opened by the device that scanned its QR. *)
+
+free c: channel.
+free qr: channel QRMODE.         (* [private]: only the scanning device reads it *)
+free screen: channel [private].  (* the user looking at both screens *)
+
+type G. type exponent. type key.
+const g: G [data].
+fun exp(G, exponent): G.
+equation forall x: exponent, y: exponent; exp(exp(g, x), y) = exp(exp(g, y), x).
+
+fun senc(bitstring, key): bitstring.
+reduc forall m: bitstring, k: key; sdec(senc(m, k), k) = m.
+fun kdf(G, bitstring): key.
+fun kdfs(bitstring): key.        (* control variant: channel key from the QR secret alone *)
+fun code(key): bitstring.
+
+const lHello: bitstring [data].
+free hist: bitstring [private].  (* history and N's keys, sent by O *)
+free mN: bitstring [private].    (* a conversation created later on N, shared back to O *)
+
+event OldOpened(key).
+event NewAccepted(key).
+
+query attacker(hist).
+query attacker(mN).
+query k: key; event(NewAccepted(k)) ==> event(OldOpened(k)).
+
+let New() =
+  new s: bitstring;
+  new n: exponent;
+  out(qr, (s, exp(g, n)));
+  QROBS
+  in(c, (eo: G, box: bitstring));
+  let k = KDFNEW in
+  let hm = sdec(box, k) in
+  if hm = lHello then
+  CONFIRM
+  event NewAccepted(k);
+  in(c, sh: bitstring);
+  let h = sdec(sh, k) in
+  out(c, senc(mN, k)).
+
+let Old() =
+  in(qr, (s: bitstring, pn: G));
+  new o: exponent;
+  let k = KDFOLD in
+  event OldOpened(k);
+  out(c, (exp(g, o), senc(lHello, k)));
+  out(screen, code(k));
+  out(c, senc(hist, k)).
+
+process New() | Old()

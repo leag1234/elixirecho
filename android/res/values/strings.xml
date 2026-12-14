@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Echo</string>
+    <string name="no_app">No app on this phone can open this.</string>
+    <string name="new_message">New message</string>
+    <string name="channel_messages">Messages</string>
+    <string name="incoming_call">Incoming call</string>
+    <string name="ongoing_call">Call in progress</string>
+    <string name="hang_up">Hang up</string>
+    <string name="channel_calls">Calls</string>
+    <string name="channel_ongoing_call">Call in progress</string>
+    <string name="call_connecting">Receiving and decrypting the call…</string>
+    <string name="tor_title">Tor</string>
+    <string name="tor_connecting">Connecting to the Tor network…</string>
+    <string name="tor_failed">Tor could not start: Echo stays off the Internet until it does (Settings to turn Tor mode off).</string>
+</resources>

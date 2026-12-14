@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="new_message">Nuevo mensaje</string>
+    <string name="channel_messages">Mensajes</string>
+    <string name="incoming_call">Llamada entrante</string>
+    <string name="ongoing_call">Llamada en curso</string>
+    <string name="hang_up">Colgar</string>
+    <string name="channel_calls">Llamadas</string>
+    <string name="channel_ongoing_call">Llamada en curso</string>
+    <string name="call_connecting">Recibiendo y descifrando la llamada…</string>
+    <string name="tor_title">Tor</string>
+    <string name="tor_connecting">Conectando a la red Tor…</string>
+    <string name="tor_failed">Tor no ha podido iniciarse: Echo se queda sin conexión mientras tanto (Ajustes para salir del modo Tor).</string>
+</resources>

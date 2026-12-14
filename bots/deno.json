@@ -1,0 +1,15 @@
+{
+  "imports": {
+    "ts-mls": "../web/app/vendor/ts-mls/src/index.js",
+    "@hpke/core": "../web/app/vendor/@hpke/core/esm/mod.js",
+    "@hpke/common": "../web/app/vendor/@hpke/common/esm/mod.js",
+    "@hpke/hybridkem-x-wing": "../web/app/vendor/@hpke/hybridkem-x-wing/esm/mod.js",
+    "mlkem": "../web/app/vendor/mlkem/esm/mod.js",
+    "@noble/hashes/hmac": "../web/app/vendor/@noble/hashes/hmac.js",
+    "@noble/hashes/sha2": "../web/app/vendor/@noble/hashes/sha2.js",
+    "@noble/hashes/": "../web/app/vendor/@noble/hashes/",
+    "@noble/curves/": "../web/app/vendor/@noble/curves/",
+    "@noble/ciphers/": "../web/app/vendor/@noble/ciphers/",
+    "@noble/post-quantum/": "../web/app/vendor/@noble/post-quantum/"
+  }
+}

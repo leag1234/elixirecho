@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Echo selftest</title>
+<script type="importmap">
+{ "imports": {
+  "ts-mls": "../vendor/ts-mls/src/index.js",
+  "@hpke/core": "../vendor/@hpke/core/esm/mod.js",
+  "@hpke/common": "../vendor/@hpke/common/esm/mod.js",
+  "@hpke/hybridkem-x-wing": "../vendor/@hpke/hybridkem-x-wing/esm/mod.js",
+  "mlkem": "../vendor/mlkem/esm/mod.js",
+  "@noble/hashes/hmac": "../vendor/@noble/hashes/hmac.js",
+  "@noble/hashes/sha2": "../vendor/@noble/hashes/sha2.js",
+  "@noble/hashes/": "../vendor/@noble/hashes/",
+  "@noble/curves/": "../vendor/@noble/curves/",
+  "@noble/ciphers/": "../vendor/@noble/ciphers/",
+  "@noble/post-quantum/": "../vendor/@noble/post-quantum/"
+} }
+</script>
+</head>
+<body>
+<pre id="out"></pre>
+<script type="module">
+import { Client, decodeInvite, decodeLinkOffer } from "../src/proto.js";
+import { createCommit, processKeyPackage, decode, keyPackageDecoder, createApplicationMessage, encode, mlsMessageEncoder, clientStateEncoder, getOwnLeafNode, generateKeyPackageWithKey, wireformats, protocolVersions } from "ts-mls";
+import { signEvent } from "../src/nostr.js";
+import { openStore } from "../src/store.js";
+
+const out = document.getElementById("out");
+const t0 = performance.now();
+const log = (...a) => { const l = `[${((performance.now() - t0) / 1000).toFixed(2)}s] ${a.join(" ")}`; out.textContent += l + "\n"; console.log(l); };
+const until = async (pred, what, ms = 60000) => {
+  const start = performance.now();
+  while (!pred()) {
+    if (performance.now() - start > ms) throw new Error("timeout: " + what);
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return Math.round(performance.now() - start);
+};
+const result = { ok: false, steps: {} };
+window.selftest = result;
+try {
+  const run = Math.random().toString(36).slice(2, 8);
+  const notices = [];
+  const mk = async (p) => { const c = new Client(await openStore(`selftest-${p}-${run}`), { onNotice: (n) => notices.push(`${p}: ${n}`) }); await c.init(); return c; };
+  const alice = await mk("alice");
+  await alice.setName("Alice");
+  let bob = await mk("bob");
+  await bob.setName("Bob");
+  log("clients ready, relays:", alice.pool.relays.map((r) => r.url).join(" "));
+
+  // Alice writes to Bob: the first message travels with the invitation, sealed with the link secret.
+  const { fragment: link } = await alice.createInvite({ label: "Bob (frère)", contact: { name: "Bob", tel: "+33600000000" }, text: "Salut Bob, c'est Alice !" });
+  result.steps.inviteFragmentChars = link.length;
+  log("invite created, fragment length", link.length);
+  await alice.queueMessage({ inviteId: alice.invites[0].id }, "Tu me réponds quand tu peux");
+  // Bob opens the link: he reads the first message before accepting anything.
+  const peek = await bob.peekInvite(decodeInvite(link));
+  result.steps.helloReadMs = await until(() => peek.hello, "hello");
+  result.steps.helloText = peek.hello.m.text;
+  log("bob read the first message before joining:", peek.hello.m.text);
+
+  const tJoin = performance.now();
+  await bob.acceptInvite(decodeInvite(link), { reply: "Coucou Alice" });
+  log("bob published join on", bob.joins[0].publishedOn.length, "relays");
+  result.steps.aliceGotJoinMs = await until(() => alice.convs.length === 1, "alice conv");
+  log("alice: group created, welcome published", result.steps.aliceGotJoinMs, "ms");
+  result.steps.bobJoinedMs = await until(() => bob.convs.length === 1, "bob conv");
+  result.steps.handshakeTotalMs = Math.round(performance.now() - tJoin);
+  log("bob: joined group, total handshake", result.steps.handshakeTotalMs, "ms");
+  result.steps.safetyCodesMatch = alice.convs[0].code === bob.convs[0].code;
+  result.steps.tagsMatch = alice.convs[0].tag === bob.convs[0].tag;
+  await until(() => alice.convs[0].messages.some((m) => m.text === "Coucou Alice"), "bob's reply written before joining");
+  await until(() => bob.convs[0].messages.some((m) => m.text === "Tu me réponds quand tu peux"), "alice's queued message");
+  result.steps.firstExchange = bob.convs[0].messages.map((m) => `${m.from}:${m.text}`);
+  log("first exchange on bob's side:", result.steps.firstExchange.join(" | "));
+  log("safety code alice", alice.convs[0].code, "| bob", bob.convs[0].code);
+
+  // live messages both ways
+  const lat = [];
+  for (let i = 0; i < 5; i++) {
+    const s = performance.now();
+    await alice.send(alice.convs[0].id, `Alice ${i} ✌️`);
+    await until(() => bob.convs[0].messages.some((m) => m.text === `Alice ${i} ✌️`), "a→b " + i);
+    lat.push(Math.round(performance.now() - s));
+    const s2 = performance.now();
+    await bob.send(bob.convs[0].id, `Bob ${i} 👍`);
+    await until(() => alice.convs[0].messages.some((m) => m.text === `Bob ${i} 👍`), "b→a " + i);
+    lat.push(Math.round(performance.now() - s2));
+  }
+  result.steps.liveLatencyMs = lat;
+  log("live latencies (ms)", lat.join(", "));
+
+  // receipts, reactions, replies (payloads ignored by older versions)
+  const aMsg = alice.convs[0].messages.filter((m) => m.from === "me" && m.text === "Alice 4 ✌️")[0];
+  await until(() => aMsg.delivery === "d" || aMsg.delivery === "r", "delivery receipt");
+  const bView = bob.convs[0].messages.find((m) => m.text === "Alice 4 ✌️");
+  await bob.react(bob.convs[0].id, bView.id, "❤️");
+  await until(() => aMsg.reactions?.["❤️"]?.length === 1, "reaction reaches alice");
+  await bob.markRead(bob.convs[0].id);
+  await until(() => aMsg.delivery === "r", "read receipt");
+  await bob.send(bob.convs[0].id, "Réponse citée", { re: bob.refOf(bob.convs[0], bView) });
+  await until(() => alice.convs[0].messages.some((m) => m.text === "Réponse citée" && alice.findByRef(alice.convs[0], m.re) === aMsg), "reply quotes the right message");
+  await bob.react(bob.convs[0].id, bView.id, "❤️"); // same emoji again: removed
+  await until(() => !aMsg.reactions, "reaction removed");
+  // setting "read receipts" off: the other side only ever sees "received"
+  await bob.setPrefs({ readReceipts: false });
+  await alice.send(alice.convs[0].id, "Sans accusé de lecture");
+  const aMsg2 = alice.convs[0].messages.find((m) => m.text === "Sans accusé de lecture");
+  await until(() => bob.convs[0].messages.some((m) => m.text === "Sans accusé de lecture"), "msg to bob");
+  await bob.markRead(bob.convs[0].id);
+  await until(() => aMsg2.delivery === "d", "delivery receipt only");
+  await new Promise((r) => setTimeout(r, 2500));
+  result.steps.readReceiptsOff = aMsg2.delivery === "d";
+  await bob.setPrefs({ readReceipts: true });
+  if (!result.steps.readReceiptsOff) throw new Error("read receipt sent although disabled");
+  result.steps.receiptsReactionsReplies = true;
+
+  // built-in poll, location (live, update, stop), message sent later, voice message metadata
+  const ac = alice.convs[0], bc = bob.convs[0];
+  const pollId = await alice.sendPoll(ac.id, { q: "Raclette or barbecue?", opts: ["Raclette", "Barbecue", "Both"], multi: true });
+  await until(() => bc.messages.some((m) => m.poll?.q === "Raclette or barbecue?"), "poll reaches bob");
+  const bp = bc.messages.find((m) => m.poll?.q === "Raclette or barbecue?");
+  await bob.vote(bc.id, bp.id, [0, 2]);
+  await alice.vote(ac.id, pollId, [0]);
+  const ap = ac.messages.find((m) => m.id === pollId);
+  await until(() => Object.keys(ap.poll.votes).length === 2 && Object.keys(bp.poll.votes).length === 2, "votes counted on both sides");
+  const tally = (p) => p.opts.map((_, i) => Object.values(p.votes).filter((v) => v.includes(i)).length).join(",");
+  await alice.closePoll(ac.id, pollId);
+  await until(() => bp.poll.closed, "poll closed for bob");
+  await bob.vote(bc.id, bp.id, [1]); // ignored: closed
+  result.steps.poll = { alice: tally(ap.poll), bob: tally(bp.poll), closed: bp.poll.closed };
+  const locId = await alice.sendLocation(ac.id, { lat: 48.871294, lon: 2.365153, acc: 18, until: Date.now() + 15 * 60000 });
+  await until(() => bc.messages.some((m) => m.loc?.lat === 48.871294), "location reaches bob");
+  const bl = bc.messages.find((m) => m.loc?.lat === 48.871294);
+  await alice.updateLocation(ac.id, locId, { lat: 48.8722, lon: 2.3667, acc: 12 });
+  await until(() => bl.loc.lat === 48.8722, "live update reaches bob");
+  await alice.updateLocation(ac.id, locId, { stop: true });
+  await until(() => bl.loc.until <= Date.now(), "live sharing stopped for bob");
+  await alice.scheduleMessage(ac.id, "Sent later, on its own", Date.now() + 1500);
+  await until(() => bc.messages.some((m) => m.text === "Sent later, on its own"), "scheduled message sent when due", 40000);
+  await alice.sendFile(ac.id, { bytes: crypto.getRandomValues(new Uint8Array(3000)), name: "voice.webm", mime: "audio/webm", dur: 4, voice: true }, "");
+  await until(() => bc.messages.some((m) => m.file?.voice && m.file.mime === "audio/webm" && m.file.dur === 4), "voice message metadata", 40000);
+  log("poll tallies (alice/bob):", result.steps.poll.alice, "/", result.steps.poll.bob, "closed:", result.steps.poll.closed, "| live location updated then stopped | scheduled message sent | voice message received");
+  if (result.steps.poll.alice !== "2,0,1" || result.steps.poll.bob !== "2,0,1") throw new Error("poll tallies differ");
+  log("delivered ✓✓, read ✓✓, ❤️ added then removed, quoted reply, read receipts off respected: OK");
+
+  // Bob goes offline: close his relay connections, Alice writes, Bob comes back with a fresh client
+  const bobStore = bob.store;
+  bob.pool.relays.forEach((r) => { r.state = "closed"; r.ws?.close(); });
+  await alice.send(alice.convs[0].id, "Message pendant ton absence");
+  await alice.send(alice.convs[0].id, "Et un deuxième");
+  log("alice sent 2 messages while bob offline");
+  const sBack = performance.now();
+  bob = new Client(bobStore, { onNotice: (n) => notices.push(`bob2: ${n}`) });
+  await bob.init();
+  await until(() => bob.convs[0].messages.some((m) => m.text === "Et un deuxième"), "offline catch-up");
+  result.steps.offlineCatchUpMs = Math.round(performance.now() - sBack);
+  result.steps.bobMessageCountAfterRestart = bob.convs[0].messages.length;
+  log("bob restarted from storage, caught up in", result.steps.offlineCatchUpMs, "ms; messages:", bob.convs[0].messages.length);
+
+  // replay of the same link by a third person must be refused
+  const eve = await mk("eve");
+  await eve.setName("Eve");
+  await eve.acceptInvite(decodeInvite(link));
+  await until(() => notices.some((n) => n.startsWith("alice:")), "single-use notice (alice)", 20000);
+  log("alice:", notices.find((n) => n.startsWith("alice:")));
+  await until(() => notices.some((n) => n.startsWith("eve:")), "refusal notice (eve)", 20000);
+  log("eve:", notices.find((n) => n.startsWith("eve:")));
+  result.steps.secondJoinRefused = eve.convs.length === 0 && eve.joins[0].status === "refused";
+  log("second use of the link refused on both sides:", result.steps.secondJoinRefused);
+
+  // after restart Bob can still write
+  await bob.send(bob.convs[0].id, "Je suis revenu");
+  await until(() => alice.convs[0].messages.some((m) => m.text === "Je suis revenu"), "b→a after restart");
+  log("bob→alice after restart OK");
+  // --- group: Alice creates "Famille", invites Bob through their 1:1 conversation, Carol by link ---
+  const tG = performance.now();
+  const fam = await alice.createGroupConv("Famille");
+  await alice.inviteContactsToGroup(fam.id, [alice.convs[0].id]);
+  const inviteMsg = await (async () => { await until(() => bob.convs[0].messages.some((m) => m.kind === "group-invite"), "group invite in 1:1"); return bob.convs[0].messages.find((m) => m.kind === "group-invite"); })();
+  log("bob got the group invitation in his 1:1 with alice:", inviteMsg.g);
+  await bob.acceptInvite(inviteMsg.inv);
+  await until(() => bob.convs.some((c) => c.kind === "group"), "bob in group");
+  const carol = await mk("carol");
+  await carol.setName("Carol");
+  const { fragment: carolLink } = await alice.createInvite({ label: "Carol", groupConvId: fam.id, text: "Bienvenue dans le groupe !" });
+  const cpeek = await carol.peekInvite(decodeInvite(carolLink));
+  await until(() => cpeek.hello, "carol hello");
+  log("carol sees:", cpeek.hello.n, "invites to", cpeek.hello.g?.name, "—", cpeek.hello.m?.text);
+  await carol.acceptInvite(decodeInvite(carolLink));
+  await until(() => carol.convs.some((c) => c.kind === "group"), "carol in group");
+  const g = { alice: alice.convs.find((c) => c.kind === "group"), bob: bob.convs.find((c) => c.kind === "group"), carol: carol.convs.find((c) => c.kind === "group") };
+  await until(() => g.bob.members.length === 3, "bob sees carol's add commit");
+  result.steps.groupSetupMs = Math.round(performance.now() - tG);
+  result.steps.groupMembers = { alice: g.alice.members, bob: g.bob.members, carol: g.carol.members };
+  result.steps.groupCodesMatch = g.alice.code === g.bob.code && g.bob.code === g.carol.code;
+  log("group members", JSON.stringify(result.steps.groupMembers), "codes match:", result.steps.groupCodesMatch);
+  const say = async (who, text) => { await who.send(who.convs.find((c) => c.kind === "group").id, text); };
+  const has = (who, text) => who.convs.find((c) => c.kind === "group").messages.some((m) => m.text === text);
+  await say(carol, "Bonjour tout le monde");
+  await until(() => has(alice, "Bonjour tout le monde") && has(bob, "Bonjour tout le monde"), "carol → group");
+  await say(bob, "Salut Carol");
+  await until(() => has(alice, "Salut Carol") && has(carol, "Salut Carol"), "bob → group");
+  await say(alice, "Tout le monde est là");
+  await until(() => has(bob, "Tout le monde est là") && has(carol, "Tout le monde est là"), "alice → group");
+  result.steps.groupSenderNames = g.alice.messages.filter((m) => m.from === "peer").map((m) => m.sender);
+  log("group messages delivered to all, senders seen by alice:", result.steps.groupSenderNames.join(", "));
+
+  // --- hostile member: malformed payloads must not break the others, commits from non-creators are refused ---
+  const b64 = (u8) => { let x = ""; for (let i = 0; i < u8.length; i += 0x8000) x += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(x); };
+  const rawSend = async (who, conv, obj) => {
+    const res = await createApplicationMessage({ context: who.csOf(who.loadState(conv)).ctx, state: who.loadState(conv), message: new TextEncoder().encode(JSON.stringify(obj)) });
+    conv.stateBytes = encode(clientStateEncoder, res.newState);
+    await who.pool.publish(signEvent({ tags: [["h", conv.tag]], content: b64(encode(mlsMessageEncoder, res.message)) }));
+  };
+  await rawSend(carol, g.carol, { id: "aa", ts: 1e15, t: "file", file: { mime: 1, x: 5 } });
+  await rawSend(carol, g.carol, { id: "bb", t: "group-invite" });
+  await rawSend(carol, g.carol, { id: "cc", text: { evil: true } });
+  await rawSend(carol, g.carol, { id: g.alice.messages.find((m) => m.text === "Salut Carol")?.id?.split(":").pop() || "dd", ts: Date.now(), text: "copie de l'id de Bob" });
+  await say(carol, "après les messages piégés");
+  await until(() => has(alice, "après les messages piégés") && has(bob, "après les messages piégés"), "messages after malformed ones");
+  result.steps.malformedIgnored = !g.alice.messages.some((m) => m.uid?.endsWith(":aa") || m.uid?.endsWith(":bb") || m.uid?.endsWith(":cc"));
+  result.steps.idShadowingPrevented = has(alice, "Salut Carol") && has(bob, "Salut Carol");
+  const eBefore = g.alice.epoch;
+  const forged = await createCommit({ context: bob.csOf(bob.loadState(g.bob)).ctx, state: bob.loadState(g.bob) });
+  await bob.pool.publish(signEvent({ tags: [["h", g.bob.tag]], content: b64(encode(mlsMessageEncoder, forged.commit)) }));
+  await say(bob, "commit de Bob envoyé");
+  await until(() => has(alice, "commit de Bob envoyé") && has(carol, "commit de Bob envoyé"), "msg after forged commit");
+  result.steps.nonCreatorCommitRefused = g.alice.epoch === eBefore && g.carol.epoch === eBefore;
+  log("malformed payloads ignored:", result.steps.malformedIgnored, "| id shadowing prevented:", result.steps.idShadowingPrevented, "| commit by non-creator refused:", result.steps.nonCreatorCommitRefused);
+  if (!result.steps.malformedIgnored || !result.steps.nonCreatorCommitRefused) throw new Error("hostile member checks failed");
+
+  // --- key updates: members propose fresh leaf keys, the creator commits; messages keep flowing ---
+  alice.batchMs = 1500; // the creator gathers requests for 1.5 s (default: 2 s per member, at most 15 min)
+  [alice, bob, carol].forEach((c) => { c.updateIntervalMs = 0; });
+  const e0 = g.alice.epoch, code0 = g.alice.code;
+  await say(bob, "Clés de Bob renouvelées");
+  await until(() => has(alice, "Clés de Bob renouvelées") && has(carol, "Clés de Bob renouvelées"), "msg after bob update");
+  await until(() => g.bob.epoch > e0 && g.carol.epoch > e0, "commit of bob's update applied");
+  await say(carol, "Clés de Carol renouvelées");
+  await until(() => has(alice, "Clés de Carol renouvelées") && has(bob, "Clés de Carol renouvelées"), "msg after carol update");
+  await say(alice, "Clés d'Alice renouvelées");
+  await until(() => has(bob, "Clés d'Alice renouvelées") && has(carol, "Clés d'Alice renouvelées"), "msg after alice commit");
+  await until(() => g.alice.epoch === g.bob.epoch && g.bob.epoch === g.carol.epoch, "same epoch everywhere");
+  await until(() => !g.bob.rekeys?.length && !g.carol.rekeys?.length, "re-key welcomes applied");
+  [alice, bob, carol].forEach((c) => { c.updateIntervalMs = 1e12; });
+  result.steps.keyUpdates = { epochBefore: e0, epochAfter: g.alice.epoch, codeStable: g.alice.code === code0 && g.bob.code === code0 && g.carol.code === code0 };
+  log("key updates: epoch", e0, "→", g.alice.epoch, "on all three; safety code unchanged:", result.steps.keyUpdates.codeStable);
+  if (!result.steps.keyUpdates.codeStable || g.alice.epoch < e0 + 2) throw new Error("key update check failed");
+
+  // --- batched requests: Bob and Carol ask at the same moment, Alice's app answers with ONE commit ---
+  const eb = g.alice.epoch;
+  bob.updateIntervalMs = carol.updateIntervalMs = 0;
+  await Promise.all([bob.enqueue(() => bob.maintainKeys(g.bob)), carol.enqueue(() => carol.maintainKeys(g.carol))]);
+  bob.updateIntervalMs = carol.updateIntervalMs = 1e12;
+  await until(() => !g.bob.rekeys?.length && !g.carol.rekeys?.length && g.bob.epoch === g.alice.epoch && g.carol.epoch === g.alice.epoch, "batched renewals applied");
+  result.steps.batchedRenewal = { requests: 2, commits: g.alice.epoch - eb, codeStable: g.alice.code === code0 };
+  log("two renewals at once answered by", g.alice.epoch - eb, "commit(s); code unchanged:", g.alice.code === code0);
+  if (g.alice.epoch !== eb + 1) throw new Error("batched renewals were not gathered in one commit");
+  await say(carol, "après le lot");
+  await until(() => has(alice, "après le lot") && has(bob, "après le lot"), "message after batched renewals");
+
+  // --- encrypted attachment in the group: uploaded to public Blossom servers, key sent through MLS ---
+  const blob = crypto.getRandomValues(new Uint8Array(60000));
+  const tF = performance.now();
+  await alice.sendFile(g.alice.id, { bytes: blob, name: "test.bin", mime: "application/octet-stream" }, "Le plan pour samedi");
+  const sent = g.alice.messages.find((m) => m.file && m.from === "me");
+  result.steps.fileUploadedTo = sent.file.urls;
+  result.steps.fileSendMs = Math.round(performance.now() - tF);
+  log("alice sent an encrypted file, stored on", sent.file.urls.length, "server(s) in", result.steps.fileSendMs, "ms");
+  await until(() => has(bob, "Le plan pour samedi") && has(carol, "Le plan pour samedi"), "file message to group");
+  const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+  for (const [who, c] of [["bob", bob], ["carol", carol]]) {
+    const m = c.convs.find((x) => x.kind === "group").messages.find((x) => x.file);
+    const tD = performance.now();
+    const bytes = await c.loadFile(m.file);
+    result.steps[`${who}FileIntact`] = same(bytes, blob);
+    log(who, "downloaded and decrypted the file:", result.steps[`${who}FileIntact`] ? "identical" : "DIFFERENT", Math.round(performance.now() - tD), "ms");
+  }
+  // a tampered key must not decrypt
+  const m0 = bob.convs.find((x) => x.kind === "group").messages.find((x) => x.file);
+  const { downloadAndDecrypt } = await import("../src/media.js");
+  try { await downloadAndDecrypt({ ...m0.file, k: btoa(String.fromCharCode(...new Uint8Array(32))) }); result.steps.wrongKeyRejected = false; }
+  catch { result.steps.wrongKeyRejected = true; }
+  log("wrong key rejected:", result.steps.wrongKeyRejected);
+  if (!result.steps.bobFileIntact || !result.steps.carolFileIntact || !result.steps.wrongKeyRejected) throw new Error("attachment check failed");
+
+  // --- interceptor (review finding H1): Eve uses Bob's link first, then tries to pull Bob into Eve's group with Alice ---
+  const a2 = await mk("alice2"); await a2.setName("Alice");
+  const e2 = await mk("eve2"); await e2.setName("Eve");
+  const b2 = await mk("bob2"); await b2.setName("Bob");
+  const { fragment: l2 } = await a2.createInvite({ label: "Bob", text: "Salut" });
+  await e2.acceptInvite(decodeInvite(l2));
+  await until(() => e2.convs.length === 1, "eve joined with the intercepted link");
+  await b2.acceptInvite(decodeInvite(l2));
+  const bj = b2.joins[0];
+  const ec = e2.convs[0];
+  const add = await processKeyPackage({ context: e2.csOf(e2.loadState(ec)).ctx, state: e2.loadState(ec), keyPackage: decode(keyPackageDecoder, bj.kp) });
+  const ev = await createCommit({ context: e2.csOf(e2.loadState(ec)).ctx, state: e2.loadState(ec), extraProposals: [add], ratchetTreeExtension: true });
+  const fake = await e2.sealedWelcome({ welcomeTag: bj.welcomeTag, secret: bj.secret }, ev.newState, ev.welcome, bj.kpHash, { n: "Alice" });
+  await e2.pool.publish(fake);
+  await until(() => b2.joins[0].status !== "waiting", "bob's join decided", 20000);
+  result.steps.interceptorRejected = b2.convs.length === 0 && b2.joins[0].status === "refused";
+  log("interceptor's forged welcome ignored, bob told the link was used:", result.steps.interceptorRejected, `(${b2.joins[0].status})`);
+  if (!result.steps.interceptorRejected) throw new Error("interceptor check failed");
+
+  // --- linked device: Bob adds his PC (history, live messages both ways, later conversations, removal) ---
+  const hexs = (u8) => [...u8].map((x) => x.toString(16).padStart(2, "0")).join("");
+  const bobPC = await mk("bobpc"); // fresh device, no name yet: it takes Bob's
+  const tL = performance.now();
+  const { fragment: lf } = await bobPC.startLink("PC");
+  result.steps.linkQrChars = lf.length;
+  const lk = await bob.acceptLink(decodeLinkOffer(lf), "Téléphone");
+  await until(() => bobPC.links[0]?.status === "active", "channel open on the PC");
+  result.steps.linkCodesMatch = bobPC.links[0].code === lk.code;
+  // Before the user confirms the code, the new device opens nothing the other one sent (someone who saw
+  // the QR code may have answered first): no conversation, not even the name.
+  await until(() => (bobPC.links[0].held || []).length > 0, "the phone's conversations reach the PC", 60000);
+  result.steps.nothingTakenBeforeConfirm = !bobPC.convs.length && !bobPC.me;
+  await bobPC.confirmLink(bobPC.links[0].id);
+  log("PC: nothing taken before the code was confirmed:", result.steps.nothingTakenBeforeConfirm);
+  const nConvs = bob.convs.filter((c) => !c.removed).length;
+  await until(() => bobPC.convs.length === nConvs, "PC added to Bob's conversations", 90000);
+  result.steps.linkMs = Math.round(performance.now() - tL);
+  const pcDirect = bobPC.convs.find((c) => c.tag === bob.convs[0].tag);
+  const pcGroup = bobPC.convs.find((c) => c.tag === g.bob.tag);
+  result.steps.pcName = bobPC.me?.name;
+  result.steps.historyCopied = pcDirect.messages.some((m) => m.text === "Je suis revenu") && pcGroup.messages.some((m) => m.text === "Bonjour tout le monde");
+  await until(() => g.carol.people.find((p) => p.name === "Bob")?.devices.length === 1, "carol sees Bob's device");
+  result.steps.codeUnchangedByDevice = pcGroup.code === g.alice.code && g.carol.code === g.alice.code && g.bob.code === g.alice.code && g.alice.code === code0;
+  result.steps.peopleSeenByCarol = g.carol.people.map((p) => p.name + (p.devices.length ? ` (+${p.devices.join(", ")})` : ""));
+  log("PC linked in", result.steps.linkMs, "ms: codes match", result.steps.linkCodesMatch, "| name", result.steps.pcName, "| history copied", result.steps.historyCopied, "| safety code unchanged", result.steps.codeUnchangedByDevice, "| carol sees", result.steps.peopleSeenByCarol.join(", "));
+  await bobPC.send(pcGroup.id, "Écrit depuis le PC");
+  await until(() => has(alice, "Écrit depuis le PC") && has(carol, "Écrit depuis le PC") && has(bob, "Écrit depuis le PC"), "PC → group");
+  const onPhone = g.bob.messages.find((m) => m.text === "Écrit depuis le PC");
+  result.steps.pcMessage = { carolSeesSender: g.carol.messages.find((m) => m.text === "Écrit depuis le PC").sender, phoneShowsAsMine: onPhone.from === "me", device: onPhone.device };
+  await alice.send(alice.convs[0].id, "Pour Bob, sur tous ses appareils");
+  await until(() => bob.convs[0].messages.some((m) => m.text === "Pour Bob, sur tous ses appareils") && pcDirect.messages.some((m) => m.text === "Pour Bob, sur tous ses appareils"), "1:1 reaches both devices");
+  await bob.send(bob.convs[0].id, "Réponse du téléphone");
+  await until(() => pcDirect.messages.some((m) => m.text === "Réponse du téléphone" && m.from === "me"), "phone's message on the PC as mine");
+  log("PC message: carol sees", result.steps.pcMessage.carolSeesSender, "| phone shows it as its own:", result.steps.pcMessage.phoneShowsAsMine, `(${onPhone.device}) | 1:1 delivered to both devices`);
+  const proj = await bob.createGroupConv("Projet");
+  await until(() => bobPC.convs.some((c) => c.tag === proj.tag), "group created after linking reaches the PC");
+  log("group created on the phone after linking: on the PC too");
+  // A member cannot pass off a device as someone else's: Carol asks Alice to add a "device of Bob".
+  const leavesBefore = Object.keys(g.alice.memberByIndex).length;
+  const cimpl = carol.csOf(carol.loadState(g.carol)).impl; // the group's suite (ML-DSA-65 for groups created now)
+  const fsig = await cimpl.signature.keygen();
+  const bobKey = getOwnLeafNode(bob.loadState(g.bob)).signaturePublicKey;
+  const bobRef = g.bob.pq ? hexs(new Uint8Array(await crypto.subtle.digest("SHA-256", bobKey))) : hexs(bobKey); // how a device names its owner
+  const fkp = await generateKeyPackageWithKey({ credential: carol.credential({ dv: "faux", o: bobRef, c: b64(new Uint8Array(g.bob.pq ? 3309 : 64)) }), signatureKeyPair: fsig, cipherSuite: cimpl });
+  const fmsg = encode(mlsMessageEncoder, { keyPackage: fkp.publicPackage, wireformat: wireformats.mls_key_package, version: protocolVersions.mls10 });
+  await carol.enqueue(() => carol._publishRequest(g.carol, carol.loadState(g.carol), { type: "device-add", kp: b64(fmsg), key: hexs(fsig.publicKey), wt: "00".repeat(16), wk: b64(new Uint8Array(32)) }));
+  await new Promise((r) => setTimeout(r, 5000));
+  result.steps.forgedDeviceRefused = Object.keys(g.alice.memberByIndex).length === leavesBefore && !(g.alice.requests || []).length;
+  log("forged 'device of Bob' requested by Carol refused:", result.steps.forgedDeviceRefused);
+  await bob.unlink(lk.id);
+  await until(() => bobPC.convs.every((c) => c.removed), "PC removed from every conversation the phone shared", 90000);
+  await until(() => !g.carol.people.find((p) => p.name === "Bob")?.devices.length, "carol sees the device gone");
+  result.steps.pcRemoved = true;
+  log("PC unlinked: removed from", bobPC.convs.filter((c) => c.removed).length, "conversations shared by the phone");
+  // ProVerif link.pv.in: someone who saw the QR answers before the real phone. The new device ends up
+  // talking to them, but gives them nothing as long as the user has not confirmed the (different) code.
+  const victimPC = await mk("victimpc");
+  const spy = await mk("spy"); await spy.setName("Espion");
+  const trap = await spy.createGroupConv("Banque – service client"); // what the spy would plant on the PC
+  const { fragment: vf } = await victimPC.startLink("PC");
+  await spy.acceptLink(decodeLinkOffer(vf), "Espion");
+  await until(() => victimPC.links[0]?.status === "active", "victim's PC bound to the spy");
+  await victimPC.setName("Victime");
+  const secret = await victimPC.createGroupConv("Secret");
+  await until(() => (victimPC.links[0].held || []).length > 0, "the spy's conversations reach the PC", 30000);
+  await new Promise((r) => setTimeout(r, 4000));
+  result.steps.qrObserverGetsNothing = !victimPC.links[0].confirmed && !spy.convs.some((c) => c.tag === secret.tag) && !(victimPC.links[0].shared || []).length;
+  // And plants nothing: what it sent stays unopened until the codes are confirmed (they differ: never).
+  result.steps.qrObserverPlantsNothing = !victimPC.convs.some((c) => c.tag === trap.tag) && !(victimPC.links[0].pending || []).length;
+  await victimPC.unlink(victimPC.links[0].id);
+  await new Promise((r) => setTimeout(r, 2000));
+  result.steps.qrObserverPlantsNothing &&= !victimPC.convs.some((c) => c.tag === trap.tag);
+  log("QR seen by a spy who answers first: nothing shared without the code confirmation:", result.steps.qrObserverGetsNothing, "| nothing planted:", result.steps.qrObserverPlantsNothing);
+  if (!result.steps.nothingTakenBeforeConfirm || !result.steps.qrObserverGetsNothing || !result.steps.qrObserverPlantsNothing) throw new Error("link confirmation check failed");
+
+  if (!result.steps.linkCodesMatch || !result.steps.historyCopied || !result.steps.codeUnchangedByDevice || result.steps.pcName !== "Bob"
+    || result.steps.pcMessage.carolSeesSender !== "Bob" || !result.steps.pcMessage.phoneShowsAsMine || !result.steps.forgedDeviceRefused) throw new Error("linked device check failed");
+
+  result.notices = notices;
+  result.ok = true;
+  log("ALL OK");
+} catch (e) {
+  result.error = String(e.stack || e);
+  log("FAILED", e.stack || e);
+}
+</script>
+</body>
+</html>
