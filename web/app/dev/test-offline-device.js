@@ -52,7 +52,9 @@ try {
   console.log("     (computer closed)");
 
   // Meanwhile on the phone: rename, add Patrick, Patrick writes.
+  // (More than a second between the steps, as in life: relays order by second, so within one the order is luck.)
   check(await phone.renameConv(g.id, "E2EE Charles"), "the phone renames the group");
+  await sleep(1200);
   await until(() => gOf(bob).name === "E2EE Charles", "Bob gets the name");
   const patrick = await client("Patrick");
   await invite(patrick, 3);
@@ -60,8 +62,9 @@ try {
   await patrick.send(gOf(patrick).id, "Sur un iPad aussi");
   await until(() => has(phone, "Sur un iPad aussi") && has(bob, "Sur un iPad aussi"), "Patrick → phone and Bob");
   // More changes of the group while the computer is closed (each one a new epoch).
-  const more = Number(Deno.env.get("OFFLINE_MORE") ?? 4);
+  const more = Number(Deno.env.get("OFFLINE_MORE") ?? 6);
   // One person in, then out, again and again: two epochs each time, the group stays small.
+  await sleep(1200);
   for (let i = 0; i < more; i++) {
     if (i % 2 === 0) await invite(await client(`Q${i}`), 4);
     else {

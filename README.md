@@ -67,6 +67,8 @@ they already use (SMS, email, QR code), and **no infrastructure of the project's
 - Write privately to a group member: an invitation sealed for their devices only, inside the group.
 - A picture for each group (emoji or photo), chosen by the person who created it.
 - Renaming: a group by the person who manages it, for everyone; a 1:1 for yourself, on your device.
+- Posts in groups: one feed of what your groups post, newest first, with no algorithm, no likes and no counts;
+  opinions in words, replies, sharing only if the author allows it, reports only the group's admin can read.
 - Handing a group over: the person who manages it (its creator at first) can hand it to another member, then leave.
 - Payment requests in euros: IBAN and amount to copy, SEPA transfer QR code (EPC), "I paid"; a warning
   when someone asks to be paid on another IBAN than last time. Echo never touches the money.

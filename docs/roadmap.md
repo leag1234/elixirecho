@@ -222,13 +222,9 @@ see your IP address"), mainly for calls (§2).
 
 - **Dictation and translation**, on the device only (nothing sent to an online service).
 - **UI redesign** from the specification being prepared.
-- **Publications (a social layer)**: under discussion, not decided. A preview is in the app since
-  December 2026 (`web/app/social/`, the "Posts" tab): example posts only, nothing leaves the device. It
-  shows the intended rules: one feed from people you follow and your groups, newest first, no algorithm,
-  no suggestions and no counts; post types the reader can filter; opinions in words from people you follow,
-  which can fold a post but never promote it; at most 2 posts per person per day; shares of shares delayed
-  (1 h, then 3 h); "why am I seeing this?", reporting, and a group admin deleting a post for the whole
-  group. The module is self-contained: deleting the folder removes the tab.
+- **Posts**: in groups since December 2026 (`docs/technical.md` §5.1). Not decided yet: posting to one's
+  contacts (one encrypted copy each: public relays may throttle that many events at once), removing the
+  file itself from the file servers, and helping someone send an illegal post to the authorities.
 - Rate limiting on bot links.
 - **Updating the web code without a new APK**: the app would load a newer signed web bundle (manifest
   signed like today's releases), so that most fixes reach phones without reinstalling.

@@ -178,11 +178,16 @@ older key, or before the device joined, cannot be opened, and the device asks on
 - Conversation tag: 1:1 = MLS exporter `"oc/v1/nostr-tag"`; group = 16 random bytes
   (stable despite membership changes). Control tag: `sha256("oc/v1/ctl|" + tag)[0..16]`,
   content sealed with the `"oc/v1/ctl"` exporter of the current epoch.
+- **History is read oldest first.** Relays send what they stored newest first, but only the keys of the 4
+  previous epochs are kept: read in that order, a device closed while the group changed lost the messages
+  written before the changes. While a relay sends its history (from the REQ to its EOSE), the events are set
+  aside, then read by `created_at` once no relay is sending any more (one silent for 1.5 s, or still
+  connecting after 1.5 s, is not waited for; 15 s at most). New and ephemeral events do not wait.
 - Messages from a future epoch are held back, sorted by epoch (200 messages, 2 MB; when full, the
-  furthest epochs go first), because relays do not guarantee ordering. A device that was closed
-  while the group changed gets the stored events newest first, the latest epochs before the commits
-  that lead there: each later message waits for its commit, whatever the distance (until 2026-12,
-  those more than 3 epochs ahead were dropped for good). Keys for the 4 previous epochs are kept.
+  furthest epochs go first), because relays do not guarantee ordering. Test: `test-offline-device.js`.
+- A deletion, an edit, a reaction or a vote that arrives before its message is kept (`conv.early`, with its
+  authenticated sender; 300 per conversation, 30 days; never in strict mode) and applied when the message
+  comes: otherwise a deleted message stayed readable on a device that was closed. Test: `test-early.js`.
 - Subscriptions: one REQ per 20 filters at most (`oc`, `oc1`, …), since some relays refuse more
   (relay.snort.social: "too many filters (max 20)"); the local test relay refuses them too.
 - MLS state is saved **before** any publication (never any key reuse after a crash).
@@ -225,6 +230,12 @@ peers is validated for type and size (`cleanPayload`); an unknown type is ignore
 | `prof` | `a`, `d`, `v` | one's avatar: emoji `a` or photo `d` (palette PNG, base64, 1.5 KB at most), version `v` |
 | `gname` | `n`, `v` | a group's new name (60 characters at most); accepted only from a device of the person who manages the group (the admin's person), highest `v` wins |
 | `gpic` | `a`, `d`, `v` | a group's picture, same format as `prof`; accepted only from a device of the person who manages the group (the admin's person), highest `v` wins; sent again by the admin when someone joins |
+| `post` | `p`, `text`, `file`, `sh`, `os` | a post in a group (§5.1): kind, text (4,000 characters), photo; `sh` = `{n, h}` when shared from another group (its author's name, as told by whoever shared it, and the number of times it was passed on, 3 at most); `os`: its author lets members share it |
+| `post-reply` | `to`, `text` | a reply under a post |
+| `post-take` | `to`, `e` | one's opinion of a post, in a word; `null` takes it back; the latest `ts` wins; the author's own is ignored |
+| `post-del` | `to` | a post or a reply deleted: accepted from its author or from the group's admin (their person) |
+| `post-report` | `to`, `b[]` | a report, its reason sealed (HPKE, as for `dm-invite`, context `"oc/v1/post-report\|<group id>\|<sender's leaf key>\|<recipient's leaf key>"`) for each device of the admin |
+| `post-restale` | `r`, `to` | the admin's key had changed: report `r` is sealed again (3 times at most) |
 
 Reactions, receipts, edits, deletions and presses do not create a visible message and do not count
 as unread. Older versions of the app ignore them.
@@ -317,6 +328,29 @@ touches the money: the card gives the payer what their own bank needs.
   area since October 2025).
 - Not edited (deleting for everyone works); a strict conversation's request disappears like its other
   messages. Test: `web/app/dev/test-pay.js` (also reads the QR code back with Chrome's decoder).
+
+### 5.1 Posts
+
+Short publications inside a group, shown together in the "Posts" tab (`web/app/src/posts.js`, screen in
+`web/app/social/`). A post is an MLS application message of its group, so it has the encryption, the sender
+authentication and the relays of any message, and no server. It is stored apart (`conv.posts`: 30 days, 500 per
+group) and adds nothing to the conversation or its unread count. Not in strict conversations.
+
+- **Order**: by date, all groups together; nothing promotes a post, no count is shown.
+- **Opinions** are words, with the names of those who gave them. A post folds to one line (still one tap away)
+  when 3 members find it aggressive or dubious and they outnumber the other opinions, or when the group's
+  admin does. Each app works it out by itself.
+- **Sharing** to another of one's groups: only if the author allowed it (off by default). The photo is not
+  uploaded again: the new post carries its key. Each reader's app shows a first share at once, a share of a
+  share after 1 h, the third after 3 h, and there is no fourth. These delays are a brake, not a guarantee: a
+  modified app can ignore them, and nothing proves the original author's name.
+- **Deletion follows shares**: the device that shared a post deletes its own share when the original is deleted,
+  step by step. It has to be running for that. Copies and screenshots are out of reach.
+- **Reports** go to the admin only; other members' apps see that a report about this post exists, not its
+  reason. The post is hidden for whoever reported it.
+- A version of Echo from before posts ignores them.
+
+Test: `web/app/dev/test-posts.js` (protocol), `web/app/dev/test-posts-ui.js` (the screen).
 
 ## 6. Requests to the creator, key renewal
 
