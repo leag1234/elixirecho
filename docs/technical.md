@@ -178,8 +178,13 @@ older key, or before the device joined, cannot be opened, and the device asks on
 - Conversation tag: 1:1 = MLS exporter `"oc/v1/nostr-tag"`; group = 16 random bytes
   (stable despite membership changes). Control tag: `sha256("oc/v1/ctl|" + tag)[0..16]`,
   content sealed with the `"oc/v1/ctl"` exporter of the current epoch.
-- Messages from a future epoch are held back (up to +3 epochs, 200 messages, 2 MB), because
-  relays do not guarantee ordering. Keys for the 4 previous epochs are kept.
+- Messages from a future epoch are held back, sorted by epoch (200 messages, 2 MB; when full, the
+  furthest epochs go first), because relays do not guarantee ordering. A device that was closed
+  while the group changed gets the stored events newest first, the latest epochs before the commits
+  that lead there: each later message waits for its commit, whatever the distance (until 2026-12,
+  those more than 3 epochs ahead were dropped for good). Keys for the 4 previous epochs are kept.
+- Subscriptions: one REQ per 20 filters at most (`oc`, `oc1`, …), since some relays refuse more
+  (relay.snort.social: "too many filters (max 20)"); the local test relay refuses them too.
 - MLS state is saved **before** any publication (never any key reuse after a crash).
 
 ### Safety code

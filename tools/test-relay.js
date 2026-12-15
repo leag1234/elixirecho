@@ -4,11 +4,13 @@
 // Each path is a separate relay with its own events: ws://127.0.0.1:7777/nos.lol stands for wss://nos.lol.
 // Behaves like the strfry relays Echo uses by default: signatures checked, events kept in memory,
 // ephemeral kinds (20000–29999) delivered live and never kept, NIP-40 expiration honoured, messages over
-// 131,072 bytes refused, subscriptions with ids, kinds, authors, #tags, since, until, limit.
+// 131,072 bytes refused, subscriptions with ids, kinds, authors, #tags, since, until, limit; like
+// relay.snort.social, a subscription with more than 20 filters is refused ("too many filters").
 import { verifyEvent } from "../web/app/src/nostr.js";
 
 const PORT = Number(Deno.args[0] || 7777);
 const MAX_MESSAGE = 131072;
+const MAX_FILTERS = 20;
 const relays = new Map(); // path -> { events: Map(id -> evt), clients: Set(client) }
 const relayOf = (path) => {
   if (!relays.has(path)) relays.set(path, { events: new Map(), clients: new Set() });
@@ -60,6 +62,7 @@ Deno.serve({ port: PORT, hostname: "127.0.0.1", onListen: () => console.log(`tes
       }
     } else if (type === "REQ") {
       const [, id, ...filters] = msg;
+      if (filters.length > MAX_FILTERS) { client.subs.delete(id); return send(["NOTICE", `too many filters (max ${MAX_FILTERS})`]); }
       client.subs.set(id, filters);
       const out = [];
       for (const e of relay.events.values()) if (!expired(e) && filters.some((f) => matches(f, e))) out.push(e);
