@@ -111,6 +111,7 @@ final class Push {
         java.util.List<String> calls = java.util.Arrays.asList("fullscreen", "notify", "silent", "open");
         if (!levels.contains(level) || !locks.contains(lock) || !calls.contains(call)) return;
         prefs(c).edit().putString("level", level).putString("lock", lock).putString("call", call).apply();
+        CheckJob.schedule(c);
     }
     static String choice(Context c, String key, String def) { return prefs(c).getString(key, def); }
 

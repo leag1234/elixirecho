@@ -6,6 +6,7 @@ import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ComponentName;
 import android.content.Intent;
+import android.content.Context;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
@@ -72,6 +73,8 @@ public class MainActivity extends Activity {
     boolean loaded;
     /** On screen: a push wake-up then needs no notification (the page is live). */
     static volatile boolean visible;
+    /** The activity exists: its page owns the data, and no background page may run beside it. */
+    static volatile boolean alive;
     private static MainActivity current;
     ValueCallback<Uri[]> fileCallback;
     int pickId;
@@ -100,11 +103,20 @@ public class MainActivity extends Activity {
         s.setSupportMultipleWindows(false);
         s.setGeolocationEnabled(true);
         web.addJavascriptInterface(new Bridge(), "EchoAndroid");
-        web.setWebViewClient(new Client());
+        web.setWebViewClient(new EchoWebViewClient(this, this));
         web.setWebChromeClient(new Chrome());
         if (saved != null) web.restoreState(saved);
         current = this;
         String first = START + fragmentOf(getIntent());
+        alive = true;
+        CheckJob.schedule(this);
+        if (BgPage.running) BgPage.stopNow(() -> loadFirst(first));
+        else loadFirst(first);
+        openConvFrom(getIntent());
+        callFrom(getIntent());
+    }
+
+    void loadFirst(String first) {
         if (EchoTor.wanted(this) && !EchoTor.proxied()) {
             // Tor mode: the page waits for Tor (up to 15 s behind "Connecting to the Tor network…"), then
             // shows anyway, connected to nothing (its relays are onion ones); once Tor is ready, every
@@ -121,8 +133,6 @@ public class MainActivity extends Activity {
             if (web.getUrl() == null) web.loadUrl(first);
             checkUpdate();
         }
-        openConvFrom(getIntent());
-        callFrom(getIntent());
     }
 
     /** A newer APK on the website? (at most every 6 hours; in Tor mode, through Tor only) */
@@ -151,7 +161,11 @@ public class MainActivity extends Activity {
     }
 
     @Override
-    protected void onDestroy() { if (current == this) current = null; super.onDestroy(); }
+    protected void onDestroy() {
+        alive = false;
+        if (current == this) current = null;
+        super.onDestroy();
+    }
 
     /** From PushReceiver: endpoint received, registration failed or ended. */
     static void pushEvent(String type, String value) {
@@ -422,7 +436,7 @@ public class MainActivity extends Activity {
         TYPES.put("sig", "text/plain"); TYPES.put("md", "text/plain");
     }
 
-    WebResourceResponse serve(Uri u) {
+    static WebResourceResponse serve(Context c, Uri u) {
         if (!"https".equals(u.getScheme()) || !HOST.equals(u.getHost())) return null;
         String path = u.getPath() == null ? "/" : u.getPath();
         if (path.endsWith("/")) path += "index.html";
@@ -431,7 +445,7 @@ public class MainActivity extends Activity {
         headers.put("Cache-Control", "no-cache");
         if (!asset.startsWith("app/") || asset.contains("..")) return notFound(headers);
         try {
-            InputStream in = getAssets().open(asset);
+            InputStream in = c.getAssets().open(asset);
             String ext = asset.substring(asset.lastIndexOf('.') + 1);
             String type = TYPES.containsKey(ext) ? TYPES.get(ext) : "application/octet-stream";
             boolean text = type.startsWith("text/") || type.contains("json") || type.contains("javascript") || type.contains("svg");
@@ -443,30 +457,6 @@ public class MainActivity extends Activity {
 
     static WebResourceResponse notFound(Map<String, String> headers) {
         return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", headers, new ByteArrayInputStream(new byte[0]));
-    }
-
-    class Client extends WebViewClient {
-        @Override
-        public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-            return serve(request.getUrl());
-        }
-
-        @Override
-        public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-            Uri u = request.getUrl();
-            if (HOST.equals(u.getHost())) return false;
-            String url = u.toString();
-            if (isEchoLink(url)) { // an Echo link: open it here
-                String f = u.getEncodedFragment();
-                if (f != null) openFragment("#" + f);
-                return true;
-            }
-            openOutside(url);
-            return true;
-        }
-
-        @Override
-        public void onPageFinished(WebView view, String url) { loaded = true; }
     }
 
     /** What Echo may open outside: web sites, an SMS, an email, a call, a map, the store. */

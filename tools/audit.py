@@ -172,10 +172,13 @@ else:
 man = read(os.path.join(ANDROID, "AndroidManifest.xml"))
 java = {f: read(os.path.join(r, f)) for r, _, fs in os.walk(os.path.join(ANDROID, "src")) for f in fs if f.endswith(".java")}
 main = java.get("MainActivity.java", "")
+client = java.get("EchoWebViewClient.java", "")
+bg = java.get("BgPage.java", "")
 EXPECTED_PERMS = {"INTERNET", "READ_CONTACTS", "CAMERA", "RECORD_AUDIO", "MODIFY_AUDIO_SETTINGS", "ACCESS_COARSE_LOCATION",
                   "ACCESS_FINE_LOCATION", "VIBRATE", "POST_NOTIFICATIONS", "REQUEST_INSTALL_PACKAGES",
                   "UPDATE_PACKAGES_WITHOUT_USER_ACTION", "USE_FULL_SCREEN_INTENT", "FOREGROUND_SERVICE",
-                  "FOREGROUND_SERVICE_MICROPHONE", "FOREGROUND_SERVICE_CAMERA"}
+                  "FOREGROUND_SERVICE_MICROPHONE", "FOREGROUND_SERVICE_CAMERA",
+                  "ACCESS_NETWORK_STATE", "RECEIVE_BOOT_COMPLETED"}  # the last two: the periodic check (CheckJob) waits for a network and survives a reboot
 EXPECTED_EXPORTED = {".MainActivity", ".PushReceiver", ".RaiseService"}  # launcher and Echo links; UnifiedPush
 perms = set(re.findall(r'uses-permission android:name="android\.permission\.([A-Z_]+)"', man))
 for x in sorted(perms - EXPECTED_PERMS): fail("android", f"new permission {x} (add it to EXPECTED_PERMS once reviewed)")
@@ -191,9 +194,15 @@ checks = [
     ("setAllowUniversalAccessFromFileURLs(true)" not in main and "setAllowFileAccessFromFileURLs(true)" not in main, "no file:// access across origins"),
     (re.search(r"FLAG_DEBUGGABLE\)\s*!=\s*0\)\s*WebView\.setWebContentsDebuggingEnabled\(true\)", main) is not None and main.count("setWebContentsDebuggingEnabled") == 1,
      "WebView debugging in debug builds only"),
-    ("shouldOverrideUrlLoading" in main and "HOST.equals(u.getHost())" in main, "the WebView stays on Echo's site (other links go to the browser)"),
+    ("shouldOverrideUrlLoading" in client and "MainActivity.HOST.equals(u.getHost())) return false;" in client
+     and "new EchoWebViewClient(" in main and "new EchoWebViewClient(" in bg
+     and all("setWebViewClient(" not in src or "new EchoWebViewClient(" in src for src in java.values()),
+     "the WebView stays on Echo's site (other links go to the browser)"),
+    (all(x in bg for x in ("setAllowFileAccess(false)", "setAllowContentAccess(false)", "MIXED_CONTENT_NEVER_ALLOW", "setGeolocationEnabled(false)"))
+     and "WebChromeClient" not in bg and "setWebContentsDebuggingEnabled" not in bg,
+     "the background page (notifications) has the same limits: no files, no mixed content, no location, no camera or microphone"),
     ("onPermissionRequest" in main and "request.deny()" in main, "camera and microphone only for Echo's site"),
-    ("onReceivedSslError" not in main, "certificate errors are never ignored"),
+    (all("onReceivedSslError" not in src for src in java.values()), "certificate errors are never ignored"),
     ("MessageDigest" in java.get("Updater.java", "") and "hash differs" in java.get("Updater.java", ""), "an update is installed only if its hash matches"),
     ('equals(p.getString("token"' in java.get("PushReceiver.java", ""), "push broadcasts only for Echo's own registration token"),
     ("i.setSelector(null)" in main and "OUTSIDE.contains(" in main, "links opened outside: allowed schemes only, never a named component"),

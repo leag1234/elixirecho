@@ -754,6 +754,23 @@ never make your Echo contact a server of theirs. Android shows one "New message"
 while it still runs, posts the conversation's own notification instead). Tested on a Pixel 5 with /e/OS, on Android 13 (PendingIntent) and, after the update to /e/OS 4.4.2,
 Android 16 (shared identity): `web/app/dev/test-push-android.js`.
 
+**Notifications that say something, app closed (Android).** A wake-up is empty on purpose, so the app,
+when its page is not running, first shows "New message" (the fallback), then runs the page unseen: an
+expedited job (`CheckJob.now`; Android 14+ lets an app start one from the background, unlike a foreground
+service, which a real test refused) loads the page with `#bg` in an off-screen WebView (`BgPage`, its own
+minimal bridge, 45 s at most). The page draws nothing, waits until every connected relay has sent what it
+kept (EOSE, 15 s at most) and everything received is processed, saves, posts the real notifications through
+the bridge (they replace the generic one: "Alice · text", "Echo · New message" at the discreet level, as the
+person chose), then calls `bgDone()`. Locked by a passcode: nothing decrypted, the generic one stays. Never two
+pages on the same data: opening Echo stops a background page first (`echoBgStop()`: saved, then destroyed).
+Not in Tor mode. **Without a UnifiedPush distributor** (most Android phones: no ntfy, and no Google push by
+decision), the same unseen page runs every 10 minutes (one-shot jobs chained, `CheckJob`, any network; Android
+groups them when the phone sleeps), once notifications are allowed in Echo. Events notify too, not only
+messages: someone joined a group ("Family · Carol joined the group."), someone accepted our invitation
+("Dave accepted your invitation"). Tests: `web/app/dev/test-bg-notify.js` (the page, its Android bridge
+stubbed); the Android side checked in an emulator (wake-up → job → page → done in 17 s; opening Echo during a
+run stops it first).
+
 ### 14.13 Calls (1:1, peer to peer)
 
 | Element | Construction |

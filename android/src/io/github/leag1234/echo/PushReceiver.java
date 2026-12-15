@@ -21,6 +21,7 @@ public class PushReceiver extends BroadcastReceiver {
                 if (endpoint == null || endpoint.length() > 1000) return;
                 p.edit().putString("endpoint", endpoint).remove("failed").apply();
                 Push.ack(c, token, id);
+                CheckJob.schedule(c);
                 MainActivity.pushEvent("endpoint", endpoint);
                 break;
             }
@@ -33,6 +34,7 @@ public class PushReceiver extends BroadcastReceiver {
             }
             case P + "UNREGISTERED":
                 p.edit().clear().apply();
+                CheckJob.schedule(c);
                 MainActivity.pushEvent("unregistered", "");
                 break;
             case P + "MESSAGE":
@@ -45,7 +47,10 @@ public class PushReceiver extends BroadcastReceiver {
                 if (body == null) body = intent.getByteArrayExtra("bytesMessage");
                 boolean call = WakeCrypto.isCall(c, body);
                 if (call) CallService.ring(c, Push.choice(c, "call", "fullscreen"));
-                else if (!"none".equals(Push.choice(c, "level", "full"))) Push.notify(c, c.getString(R.string.app_name), c.getString(R.string.new_message), null);
+                else if (!"none".equals(Push.choice(c, "level", "full"))) {
+                    Push.notify(c, c.getString(R.string.app_name), c.getString(R.string.new_message), null);
+                    CheckJob.now(c); // then the real notifications, from the page run unseen
+                }
                 break;
             default:
                 break;

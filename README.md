@@ -81,6 +81,7 @@ they already use (SMS, email, QR code), and **no infrastructure of the project's
 - Installable as an app (PWA) on Android, iPhone/iPad and desktop; updates itself, installed or not.
 - Notifications even when the app is closed, without content ("New message"), through the browser's own push service.
 - Audio and video calls between two people, directly from one device to the other.
+- Notifications that say who wrote and what (or less, as you choose), also when the Android app is closed; on phones without a push distributor, Echo checks every 10 minutes.
 - Group calls without any server: each sends straight to the others, video only to the screens that show it, and a participant relays the audio of two who cannot reach each other.
 - Seven languages: English, German, Dutch, French, Spanish, Italian, Simplified Chinese (chosen from the
   browser, changeable in Profile and settings).

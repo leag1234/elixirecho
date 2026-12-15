@@ -73,9 +73,11 @@ step "who is who in a group" "GROUP MEMBER OK\|GROUP MEMBER SKIPPED" deno run -A
 step "opening files, photo viewer" "OPEN FILE OK\|OPEN FILE SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-open-file.js "http://127.0.0.1:$PORT/app/"
 step "profile photo" "AVATAR OK\|AVATAR SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-avatar.js "http://127.0.0.1:$PORT/app/"
 step "edit and delete" "EDIT OK\|EDIT SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-edit-delete.js "http://127.0.0.1:$PORT/app/"
+step "conversation header" "CHAT HEADER OK\|CHAT HEADER SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-chat-header.js "http://127.0.0.1:$PORT/app/"
 step "payment requests (euros)" "PAY OK\|PAY SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-pay.js "http://127.0.0.1:$PORT/app/"
 step "links, forwarding, search" "FORWARD OK\|FORWARD SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-forward.js "http://127.0.0.1:$PORT/app/"
 step "notification choices" "NOTIFY SETTINGS OK\|NOTIFY SETTINGS SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-notify-settings.js "http://127.0.0.1:$PORT/app/"
+step "notifications that say something" "BG NOTIFY OK" deno run -A --config bots/deno.json web/app/dev/test-bg-notify.js "http://127.0.0.1:$PORT/app/"
 step "group call (mesh, 4 people)" "GROUP CALL OK\|GROUP CALL SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-group-call.js "http://127.0.0.1:$PORT/app/"
 step "group call: video to those who show it, relaying" "CALL RELAY OK" deno run -A --config bots/deno.json web/app/dev/test-group-call-relay.js "http://127.0.0.1:$PORT/app/"
 kill "$SERVER" 2>/dev/null
