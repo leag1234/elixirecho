@@ -50,6 +50,12 @@ and a newer version is announced, the app installs it in the background (once pe
 Echo is on screen). If Android still wants a confirmation, the background attempt gives up quietly and
 the banner stays. The app keeps its data.
 
+**After an update.** Android closes Echo to update it, and lets no app open its own screen from the
+background (tried on a Pixel 5, Android 16: refused). So the banner says beforehand that Echo closes for a few
+seconds, and once the new version is in place (`MY_PACKAGE_REPLACED`, `UpdateReceiver`) a notification "Echo is
+up to date · Tap to reopen" brings it back. Only for an update asked for from Echo's screen: one installed
+after Echo left the screen stays silent.
+
 **Echo's own signature.** `android.json` also carries an ML-DSA-87 signature of the version, size and
 SHA-256 (`tools/update-key.js`, key seed in the Keychain item `echo-update-mldsa`; `tools/build-site.sh`
 signs, and stops if it cannot). The page checks it (`web/app/src/update-sig.js`) and approves that SHA-256

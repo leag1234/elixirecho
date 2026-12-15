@@ -183,6 +183,9 @@ final class Updater {
                     while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
                     s.fsync(out);
                 }
+                // Android closes Echo to update it: asked for from Echo's screen, a notification offers to
+                // reopen it afterwards (UpdateReceiver). An update made once Echo left the screen stays silent.
+                if (!auto && MainActivity.visible) prefs(c).edit().putLong("reopen", System.currentTimeMillis()).commit();
                 Intent done = new Intent(c, UpdateReceiver.class).putExtra("auto", auto);
                 PendingIntent p = PendingIntent.getBroadcast(c, id, done, PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
                 s.commit(p.getIntentSender());

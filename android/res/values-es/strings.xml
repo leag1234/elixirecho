@@ -11,4 +11,7 @@
     <string name="tor_title">Tor</string>
     <string name="tor_connecting">Conectando a la red Tor…</string>
     <string name="tor_failed">Tor no ha podido iniciarse: Echo se queda sin conexión mientras tanto (Ajustes para salir del modo Tor).</string>
+    <string name="updated_title">Echo está actualizado</string>
+    <string name="updated_text">Toca para volver a abrirlo</string>
+    <string name="channel_updates">Actualizaciones</string>
 </resources>

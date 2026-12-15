@@ -13,4 +13,7 @@
     <string name="tor_title">Tor</string>
     <string name="tor_connecting">Connecting to the Tor network…</string>
     <string name="tor_failed">Tor could not start: Echo stays off the Internet until it does (Settings to turn Tor mode off).</string>
+    <string name="updated_title">Echo is up to date</string>
+    <string name="updated_text">Tap to reopen</string>
+    <string name="channel_updates">Updates</string>
 </resources>

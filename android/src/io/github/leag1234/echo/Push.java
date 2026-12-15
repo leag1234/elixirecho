@@ -132,7 +132,7 @@ final class Push {
         boolean wake = conv == null || conv.isEmpty();
         if (wake) {
             for (android.service.notification.StatusBarNotification n : nm.getActiveNotifications())
-                if (n.getId() != WAKE_ID && System.currentTimeMillis() - n.getPostTime() < 60000) return;
+                if (n.getId() != WAKE_ID && n.getId() != UPDATED_ID && System.currentTimeMillis() - n.getPostTime() < 60000) return;
         } else {
             nm.cancel(WAKE_ID);
         }
@@ -151,5 +151,24 @@ final class Push {
                 .setContentIntent(pi);
         lockScreen(c, b);
         nm.notify(wake ? WAKE_ID : conv.hashCode() | 2, b.build());
+    }
+
+    static final int UPDATED_ID = 5; // conversations' ids always have bit 2 set
+
+    /** After an update started from Echo: "Echo is up to date", a tap opens it. MainActivity removes it. */
+    static void updated(Context c) {
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        if (nm == null || !nm.areNotificationsEnabled()) return;
+        if (nm.getNotificationChannel("updates") == null)
+            nm.createNotificationChannel(new NotificationChannel("updates", c.getString(R.string.channel_updates), NotificationManager.IMPORTANCE_HIGH));
+        Intent open = new Intent(c, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        nm.notify(UPDATED_ID, new Notification.Builder(c, "updates")
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(c.getString(R.string.updated_title))
+                .setContentText(c.getString(R.string.updated_text))
+                .setAutoCancel(true)
+                .setTimeoutAfter(3600_000L)
+                .setContentIntent(PendingIntent.getActivity(c, UPDATED_ID, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT))
+                .build());
     }
 }

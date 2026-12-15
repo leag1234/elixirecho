@@ -11,4 +11,7 @@
     <string name="tor_title">Tor</string>
     <string name="tor_connecting">正在连接 Tor 网络…</string>
     <string name="tor_failed">Tor 无法启动：在此之前 Echo 保持离线（在设置中可退出 Tor 模式）。</string>
+    <string name="updated_title">Echo 已是最新版本</string>
+    <string name="updated_text">点按以重新打开</string>
+    <string name="channel_updates">更新</string>
 </resources>

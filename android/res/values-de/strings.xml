@@ -11,4 +11,7 @@
     <string name="tor_title">Tor</string>
     <string name="tor_connecting">Verbindung zum Tor-Netzwerk…</string>
     <string name="tor_failed">Tor konnte nicht starten: Echo bleibt so lange offline (Einstellungen, um den Tor-Modus zu verlassen).</string>
+    <string name="updated_title">Echo ist aktuell</string>
+    <string name="updated_text">Zum Öffnen tippen</string>
+    <string name="channel_updates">Updates</string>
 </resources>

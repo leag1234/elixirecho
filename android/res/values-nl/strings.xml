@@ -11,4 +11,7 @@
     <string name="tor_title">Tor</string>
     <string name="tor_connecting">Verbinden met het Tor-netwerk…</string>
     <string name="tor_failed">Tor kon niet starten: Echo blijft offline zolang dat zo is (Instellingen om de Tor-modus te verlaten).</string>
+    <string name="updated_title">Echo is bijgewerkt</string>
+    <string name="updated_text">Tik om weer te openen</string>
+    <string name="channel_updates">Updates</string>
 </resources>

@@ -11,4 +11,7 @@
     <string name="tor_title">Tor</string>
     <string name="tor_connecting">Connexion au réseau Tor…</string>
     <string name="tor_failed">Tor n\'a pas pu démarrer : Echo reste coupé d\'Internet en attendant (Réglages pour quitter le mode Tor).</string>
+    <string name="updated_title">Echo est à jour</string>
+    <string name="updated_text">Toucher pour rouvrir</string>
+    <string name="channel_updates">Mises à jour</string>
 </resources>
