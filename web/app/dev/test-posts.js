@@ -46,6 +46,24 @@ try {
   await until(() => post(bob, p1.text).status === "sent", "sent");
   check(!bob.convs.filter((c) => c.name === "Bikes")[0].posts?.length, "the other group has nothing");
 
+  // 1b. A relay that is down does not hold "Sending…"; with all of them down the post fails, then goes out again.
+  const mute = (r) => { const send = r.send; r.send = (m) => { if (m[0] !== "EVENT") send.call(r, m); }; return () => { r.send = send; }; };
+  let unmute = [mute(bob.pool.relays[0])];
+  let t0 = Date.now();
+  const p1b = await bob.publishPost(G(bob).id, { type: "news", text: "One relay is down" });
+  await until(() => post(bob, p1b.text).status !== "sending", "settled");
+  check(post(bob, p1b.text).status === "sent" && Date.now() - t0 < 4000, `sent without waiting for the silent relay (${Date.now() - t0} ms)`);
+  unmute = [...unmute, ...bob.pool.relays.slice(1).map(mute)];
+  const okTimeout = bob.pool.okTimeoutMs; bob.pool.okTimeoutMs = 1500;
+  const p1c = await bob.publishPost(G(bob).id, { type: "news", text: "Every relay is down" });
+  check(post(bob, p1c.text).status === "sending", "still sending while no relay has answered");
+  await until(() => post(bob, p1c.text).status === "failed", "failed");
+  bob.pool.okTimeoutMs = okTimeout; unmute.reverse().forEach((f) => f());
+  await bob.retryPost(G(bob).id, p1c.id);
+  await until(() => post(bob, p1c.text).status === "sent", "sent again");
+  for (const c of [alice, carol, dave, erin]) await until(() => post(c, p1b.text) && post(c, p1c.text), "both posts arrive");
+  check(G(alice).posts.filter((p) => p.text === p1c.text).length === 1, "a post that failed goes out again, once");
+
   // 2. Replies under the post; the author is told, nobody else.
   await carol.replyPost(G(carol).id, c1.id, "I bring gloves");
   for (const c of [alice, bob, erin]) await until(() => post(c, p1.text).replies.length === 1, "the reply arrives");
