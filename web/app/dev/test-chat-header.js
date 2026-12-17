@@ -1,4 +1,5 @@
-// The conversation header: one state line, the full name, a shield when verified.
+// The conversation header: one state line, the full name, a shield when verified. On a computer: the scroll bar
+// at the window's edge, the messages lined up with the header and the message box.
 import { Client, decodeInvite } from "../src/proto.js";
 const APP = Deno.args[0] || "http://127.0.0.1:8800/app/";
 const TEST_RELAY = Deno.env.get("OC_TEST_RELAY");
@@ -111,6 +112,20 @@ try {
   const groupText = await ev(`${modeLine}.textContent.trim()`);
   check(await ev(`${modeLine}.tagName === "SPAN"`) && groupText === "2 membres · chiffré de bout en bout", `the group state line is plain text: '2 membres · chiffré de bout en bout' (got ${JSON.stringify(groupText)})`);
   await shot("3-group");
+
+  // g. On a computer, with a wallpaper, in a wide window then a narrower one.
+  await ev(`[...Array(40).keys()].reduce((p, i) => p.then(() => window.__echo.client.send(window.__echo.client.convs.find((c) => c.name === "Famille").id, "Message " + i)), Promise.resolve()).then(() => 1)`);
+  await send("Emulation.setScrollbarsHidden", { hidden: false });
+  await ev(`window.echoTheme.look({ wall: "ocean" }), 1`); // as in Settings > Appearance
+  for (const width of [1743, 1180, 900]) {
+    await send("Emulation.setDeviceMetricsOverride", { width, height: 1000, deviceScaleFactor: 1, mobile: false });
+    await ev(`dispatchEvent(new Event("resize")), 1`); await sleep(800);
+    const g = JSON.parse(await ev(`(() => { const r = (q) => { const e = document.querySelector(q), b = e.getBoundingClientRect(); return { l: Math.round(b.left), r: Math.round(b.right) }; }; const m = document.querySelector(".messages"), mine = [...m.querySelectorAll(".msg.me")].pop().getBoundingClientRect(); return JSON.stringify({ pane: r(".pane-main"), list: r(".messages"), bar: r(".chat-bar"), box: r(".composer"), mine: Math.round(mine.right), peer: Math.round(m.querySelector(".msg:not(.me)").getBoundingClientRect().left), sb: m.offsetWidth - m.clientWidth, over: m.scrollWidth - m.clientWidth, bottom: Math.round(m.scrollHeight - m.scrollTop - m.clientHeight) }); })()`));
+    console.log(`     ${width}: ${JSON.stringify(g)}`);
+    check(g.list.r === g.pane.r && g.list.l === g.pane.l, `${width} px: the scroll bar is at the pane's edge`);
+    check(Math.abs(g.mine - g.box.r) <= 1 && Math.abs(g.peer - g.box.l) <= 1 && g.over <= 0, `${width} px: the messages are lined up with the message box`);
+    await shot(`4-wide-${width}`);
+  }
   console.log("CHAT HEADER OK");
   await done(0);
 } catch (e) {
