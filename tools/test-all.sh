@@ -43,6 +43,7 @@ step "contact cards (vCard)" "VCARD OK" deno run web/app/dev/test-vcard.js
 step "Web Push encryption (RFC 8291)" "WEBPUSH OK" deno run web/app/dev/test-webpush.js
 step "contrast (4 themes)" "ALL CONTRAST CHECKS PASS" python3 tools/tokens.py
 step "sending (slow relay)" "SEND OK" $DENO_NET web/app/dev/test-send.js
+step "network back late" "NETWORK RETRY OK" $DENO_NET web/app/dev/test-network-retry.js
 step "zero wait" "ZERO WAIT OK" $DENO_NET web/app/dev/test-zero-wait.js
 step "strict mode" "STRICT OK" $DENO_NET web/app/dev/test-strict.js
 step "bots" "BOTS OK" bash -c "cd bots && deno run --allow-net --allow-read --allow-write --allow-env --config deno.json test-bots.js"
