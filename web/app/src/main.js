@@ -1463,16 +1463,23 @@ function renderJoin() {
       h("textarea", { id: "reply", rows: 2, placeholder: t("join.replyPlaceholder") }));
     body.push(h("form", { class: "card", onsubmit: async (e) => {
       e.preventDefault();
-      e.submitter && (e.submitter.disabled = true);
-      if (!client.me) {
-        const name = document.getElementById("name").value.trim();
-        if (!name) return;
-        await client.setName(name);
-        client.store.persist();
+      const button = e.submitter;
+      const label = button?.textContent;
+      if (button) { button.disabled = true; button.textContent = t("chat.sending"); }
+      try {
+        if (!client.me) {
+          const name = document.getElementById("name").value.trim();
+          if (!name) return;
+          await client.setName(name);
+          client.store.persist();
+        }
+        const reply = document.getElementById("reply")?.value.trim();
+        const joined = await client.acceptInvite(inv, { reply: reply || undefined });
+        if (joined === undefined) return;
+        render();
+      } finally {
+        if (button) { button.disabled = false; button.textContent = label; }
       }
-      const reply = document.getElementById("reply")?.value.trim();
-      await client.acceptInvite(inv, { reply: reply || undefined });
-      render();
     } },
       ...fields,
       h("button", { class: "primary", type: "submit" }, isBot ? t("join.startBot") : group ? t("join.joinGroup") : t("join.reply")),

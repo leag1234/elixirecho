@@ -649,7 +649,10 @@ export class Client {
     this.onChange = onChange || (() => {});
     this.onNotice = onNotice || (() => {});
     this.onRelayStatus = onRelayStatus;
-    this.queue = Promise.resolve(); // all state mutations are serialized
+    this.normalTasks = []; // user actions and relay events, first
+    this.backgroundTasks = []; // key renewals and batched commits
+    this.running = false;
+    this.queueWaiters = new Set();
     this.peeks = new Map(); // helloTag -> { secret, hello } for invitations being looked at
     this.updateIntervalMs = 24 * 3600 * 1000; // key refresh period per conversation
     this.flushTimers = {}; // conv id -> timer of the creator's next batched commit
@@ -748,7 +751,7 @@ export class Client {
     }
     for (const c of this.convs) if (this.isAdmin(c) && c.requests?.length && this.onNet(c)) this.scheduleFlush(c);
     // Key refresh once the backlog from the relays has been processed.
-    this.maintenanceTimer = setTimeout(() => this.convs.forEach((c) => this.enqueue(() => this.maintainKeys(c))), 15000);
+    this.maintenanceTimer = setTimeout(() => this.maintainAll(), 15000);
     // Messages written to be sent later: checked every 15 s (and right after the backlog).
     this.scheduleTimer = setInterval(() => this.enqueue(() => this.flushScheduled()), 15000);
     this.ephemeralTimer = setInterval(() => this.enqueue(() => this.sweepEphemeral()), 2000);
@@ -810,8 +813,12 @@ export class Client {
     if (this.flushTimers[conv.id]) return;
     this.flushTimers[conv.id] = setTimeout(() => {
       delete this.flushTimers[conv.id];
-      this.enqueue(async () => { if (conv.requests?.length && !conv.removed && this.isAdmin(conv)) { await this._commit(conv); await this.save(); } });
+      this.enqueue(async () => { if (conv.requests?.length && !conv.removed && this.isAdmin(conv)) { await this._commit(conv); await this.save(); } }, { background: true });
     }, this.batchDelay(conv));
+  }
+
+  maintainAll() {
+    this.convs.forEach((c) => this.enqueue(() => this.maintainKeys(c), { background: true }));
   }
 
   // The group's admin only: commits extraProposals plus every valid request waiting for this epoch.
@@ -1554,13 +1561,46 @@ export class Client {
     await this.queue;
   }
 
-  enqueue(fn) {
-    // Resolves with fn's result; on error the user gets a notice and callers get undefined.
-    this.queue = this.queue.then(fn).catch((e) => {
-      console.error(e);
-      try { this.onNotice(errMsg(e)); } catch (e2) { console.error(e2); } // never leave the queue rejected
+  get queue() {
+    if (!this.running && !this.normalTasks.length && !this.backgroundTasks.length) return Promise.resolve();
+    return new Promise((resolve) => {
+      const wait = () => {
+        if (!this.running && !this.normalTasks.length && !this.backgroundTasks.length) resolve();
+        else this.queueWaiters.add(wait);
+      };
+      this.queueWaiters.add(wait);
     });
-    return this.queue;
+  }
+
+  enqueue(fn, { background = false } = {}) {
+    // Resolves with fn's result; on error the user gets a notice and callers get undefined.
+    return new Promise((resolve) => {
+      (background ? this.backgroundTasks : this.normalTasks).push(async () => {
+        let result;
+        try { result = await fn(); } catch (e) {
+          console.error(e);
+          try { this.onNotice(errMsg(e)); } catch (e2) { console.error(e2); } // never leave the queue rejected
+        }
+        resolve(result);
+      });
+      this.runQueue();
+    });
+  }
+
+  async runQueue() {
+    if (this.running) return;
+    this.running = true;
+    try {
+      while (this.normalTasks.length || this.backgroundTasks.length) {
+        const task = this.normalTasks.length ? this.normalTasks.shift() : this.backgroundTasks.shift();
+        await task();
+      }
+    } finally {
+      this.running = false;
+      const waiters = this.queueWaiters;
+      this.queueWaiters = new Set();
+      for (const wait of waiters) wait();
+    }
   }
 
   async save() {
