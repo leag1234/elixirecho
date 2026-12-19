@@ -1487,6 +1487,8 @@ function renderJoin() {
       h("button", { type: "button", class: "link", onclick: () => { forgetUrlInvite(); go({ name: "home" }); } }, t("common.later"))));
   } else if (join.status === "refused") {
     body.push(h("p", { class: "notice" }, t("join.refused", { name: inviter })));
+  } else if (join.status === "declined") {
+    body.push(h("p", { class: "notice" }, t("join.declined", { name: inviter })));
   } else if (join.status === "rejected") {
     body.push(h("p", { class: "notice" }, t("join.rejected", { name: inviter })));
   } else {
@@ -1949,13 +1951,70 @@ function groupPicCard(c) {
     h("p", { class: "hint" }, t("group.pictureHint")));
 }
 
+function groupLinkCard(c) {
+  const rec = client.invites.find((i) => i.groupConvId === c.id && i.shared === true);
+  if (!rec) return h("section", { class: "card" },
+    h("p", { class: "section-title" }, t("glink.title")),
+    h("p", { class: "hint" }, t("glink.lede")),
+    h("button", { type: "button", class: "primary", onclick: async (e) => {
+      e.target.disabled = true;
+      try { await client.groupLink(c.id); render(); } finally { e.target.disabled = false; }
+    } }, t("glink.create")),
+    h("p", { class: "hint" }, t("glink.adminOnly")));
+
+  const url = inviteLink(rec);
+  const copy = async (btn) => {
+    try { await navigator.clipboard.writeText(url); } catch { return; }
+    if (btn) {
+      const was = btn.textContent;
+      btn.textContent = t("glink.copied");
+      setTimeout(() => { btn.textContent = was; }, 1500);
+    }
+  };
+  return h("section", { class: "card" },
+    h("p", { class: "section-title" }, t("glink.title")),
+    h("p", { class: "hint" }, t("glink.lede")),
+    h("input", { class: "glink-link", readonly: true, value: url, onfocus: (e) => e.target.select() }),
+    h("div", { class: "actions" },
+      h("button", { type: "button", onclick: (e) => copy(e.currentTarget) }, t("glink.copy")),
+      h("button", { type: "button", onclick: async (e) => {
+        if (navigator.share) { try { await navigator.share({ url }); return; } catch (err) { if (err.name === "AbortError") return; } }
+        await copy(e.currentTarget);
+      } }, t("glink.share"))),
+    toggle("glink-approve", t("glink.approve"), t("glink.approveHint"), rec.approve === true, async (on) => {
+      await client.setGroupLinkApproval(c.id, on);
+      render();
+    }),
+    rec.requests?.length ? [
+      h("p", { class: "section-title" }, t("glink.requests")),
+      h("ul", { class: "glink-requests" }, rec.requests.map((r) => h("li", {},
+        h("span", { class: "row-main" }, h("span", { class: "row-title" }, r.n || "?")),
+        h("span", { class: "row-actions" },
+          h("button", { type: "button", class: "link", onclick: async (e) => { e.target.disabled = true; await client.approveGroupRequest(c.id, r.kpHash); render(); } }, t("glink.accept")),
+          h("button", { type: "button", class: "link danger", onclick: async (e) => { e.target.disabled = true; await client.declineGroupRequest(c.id, r.kpHash); render(); } }, t("glink.decline"))))))]
+      : null,
+    h("div", { class: "actions" },
+      h("button", { type: "button", class: "text", onclick: async (e) => {
+        if (!(await ask({ title: t("glink.resetConfirm"), ok: t("glink.reset") }))) return;
+        e.target.disabled = true;
+        await client.groupLink(c.id, { reset: true });
+        render();
+      } }, t("glink.reset")),
+      h("button", { type: "button", class: "danger-btn", onclick: async (e) => {
+        if (!(await ask({ title: t("glink.deleteConfirm"), ok: t("glink.delete"), danger: true }))) return;
+        e.target.disabled = true;
+        await client.deleteGroupLink(c.id);
+        render();
+      } }, t("glink.delete"))));
+}
+
 function renderGroup() {
   const c = client.convs.find((c) => c.id === view.id);
   if (!c) return go({ name: "home" });
   const people = c.people || c.members.map((name, i) => ({ name, devices: [], me: i === c.myIndex, creator: i === 0 }));
   const creator = (people.find((p) => p.creator) || people[0]).name;
   const mine = client.isAdmin(c); // this device manages the group (adds, removes)
-  const pendingInv = client.invites.filter((i) => i.groupConvId === c.id && i.status === "pending");
+  const pendingInv = client.invites.filter((i) => i.groupConvId === c.id && i.status === "pending" && !i.shared); // the shared link is not someone invited
   const isBotConv = (d) => d.people?.some((p) => p.bot && !p.me);
   const directs = client.convs.filter((d) => d.kind === "direct" && !isBotConv(d) && !pendingInv.some((i) => i.label === convTitle(d)) && !c.members.includes(d.peerName));
   const botConvs = client.convs.filter((d) => d.kind === "direct" && !d.removed && isBotConv(d));
@@ -1967,6 +2026,7 @@ function renderGroup() {
         onclick: () => { ui.convSheet = { id: c.id, rename: true }; ui.sheetAt = Date.now(); render(); } }, icon("pencil")) : null),
       h("p", { class: "t-body-s muted" }, t("group.members", { n: c.members.length }))),
     !c.removed && !c.left && c.myPerson && c.myPerson === client.creatorPerson(c) ? groupPicCard(c) : null,
+    mine ? groupLinkCard(c) : null,
     h("section", { class: "card" },
       h("p", { class: "section-title" }, t("group.membersTitle")),
       h("ul", { class: "people-list" }, people.map((p) => h("li", {},
@@ -2094,7 +2154,7 @@ function renderMember() {
 // --- handing a group over (its admin) ----------------------------------------------------------
 // To someone else, who then adds and removes members; optionally leaving the group afterwards.
 async function handOverTo(c, p, leave, btn) {
-  const waiting = client.invites.some((i) => i.groupConvId === c.id && i.status === "pending");
+  const waiting = client.invites.some((i) => i.groupConvId === c.id && i.status === "pending" && !i.shared);
   if (!(await ask({ title: t(leave ? "group.handOverLeaveConfirm" : "group.handOverConfirm", { group: c.name, name: p.name }),
     lines: [t("group.handOverWhat", { name: p.name }), waiting ? t("group.handOverInvites") : null].filter(Boolean),
     ok: t(leave ? "group.handOverAndLeave" : "group.handOver"), danger: leave }))) return false;
@@ -3103,6 +3163,9 @@ function renderMoved() {
       } }, t("moved.stay"))),
   ];
 }
+// The person wrote something (a reply to an invitation): their message is on its way. Joining a group with
+// no message, or a conversation that only received: Echo is ready.
+const wrote = () => client.joins.some((j) => j.outbox?.length) || client.convs.some((c) => c.messages?.some((m) => m.from === "me" && m.text));
 function renderWall() {
   // Done once everything went to the app; a new invitation answered here since then goes too.
   const moved = client.links.some((l) => l.handoff && l.status === "active") && !client.joins.some((j) => j.status === "waiting");
@@ -3126,7 +3189,7 @@ function renderWall() {
       h("button", { class: "text", onclick: () => { ui.apkSteps = false; render(); } }, t("common.back"))),
   ];
   return [
-    h("header", { class: "hero" }, appLogo(), h("h1", { class: "t-title-l" }, t(client.joins.length || client.convs.length ? "wall.sentTitle" : "wall.title"))),
+    h("header", { class: "hero" }, appLogo(), h("h1", { class: "t-title-l" }, t(wrote() ? "wall.sentTitle" : client.joins.length || client.convs.length ? "wall.readyTitle" : "wall.title"))),
     h("section", { class: "card" },
       h("p", {}, t("wall.keep")),
       ...installChoices()),

@@ -1021,3 +1021,7 @@ Tests: `web/app/dev/test-transfer.js` (headless: the browser downloads the APK, 
 from the very file, the app opens on the conversation, a second install takes nothing, the inviter's
 answer arrives in the app). On a real phone: `web/app/dev/test-transfer-android.js` (installs the file the
 browser downloaded, opens the app as from the installer, reads it with uiautomator).
+
+### Shared group links
+
+A group admin can make one reusable invitation link. Its invite carries `gl: 1`; older clients ignore that unknown field. Joins are deduplicated by KeyPackage hash, so a relay replay cannot add the same person twice. The admin can turn on approval, in which case each request waits until it is accepted or declined; a decline publishes a `declined` refusal. Resetting the link removes the old invite and its relay subscriptions, and handing the group over deletes the shared link so the new admin can make their own.

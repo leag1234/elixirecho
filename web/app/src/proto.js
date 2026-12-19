@@ -159,6 +159,7 @@ export const helloTagFor = (inv) => rendezvousTag(b64u.dec(inv.s), "hello");
 export const inviteSuite = (inv) => (inv?.v === 2 ? PQ_CIPHERSUITE : CIPHERSUITE);
 const inviteVersion = (suite) => (suite === PQ_CIPHERSUITE ? 2 : 1);
 export function encodeInvite(inv) {
+  if (inv.gl === 1) return b64u.enc(te.encode(JSON.stringify(inv)));
   let mask = 0;
   KNOWN_HOSTS.forEach((h, i) => { if (inv.r.includes(h)) mask |= 1 << i; });
   let name = te.encode(inv.n || "");
@@ -226,7 +227,7 @@ export function validateInvite(inv) {
   // Only the relays this client knows: a link cannot add an attacker's relay that would then
   // see every subscription tag of this device.
   const r = inv.r.filter((h) => KNOWN_HOSTS.includes(h));
-  return { v: inv.v, n: nameStr(inv.n, 40) || "?", s: inv.s, f: inv.f, r: r.length ? r : DEFAULT_HOSTS, ...(inv.bot === true ? { bot: true } : {}), ...(inv.v === 2 ? { pq: true } : {}) };
+  return { v: inv.v, n: nameStr(inv.n, 40) || "?", s: inv.s, f: inv.f, r: r.length ? r : DEFAULT_HOSTS, ...(inv.bot === true ? { bot: true } : {}), ...(inv.v === 2 ? { pq: true } : {}), ...(inv.gl === 1 ? { gl: 1 } : {}) };
 }
 const MIMES = ["image/jpeg", "image/png", "image/webp", "image/gif", "video/mp4", "video/webm", "video/quicktime",
   "audio/mpeg", "audio/ogg", "audio/mp4", "audio/webm", "audio/aac", "application/pdf", "text/plain"];
@@ -740,6 +741,10 @@ export class Client {
     if (this.isMoved()) return;
     this.pool.start();
     await this.resubscribe();
+    // A shared group link's hello expires on the relays: publish it again so the link keeps working.
+    for (const inv of this.invites.filter((i) => i.shared && i.kind === "group" && this.onNet(i))) {
+      try { await this.republishGroupHello(inv); } catch (e) { console.warn("group hello", e); }
+    }
     // Zero wait: a welcome back that no relay confirmed (the app was closed too soon) goes out again.
     for (const j of this.joins.filter((j) => j.welcomeBack && this.onNet(j))) {
       this.pool.publishAny(j.welcomeBack).then((acks) => this.enqueue(async () => {
@@ -1806,7 +1811,7 @@ export class Client {
     if (conv.kind === "group" && !this.isAdmin(conv) && !conv.removed && !conv.left) await this.leaveGroup(convId);
     await this.enqueue(async () => {
       this.convs = this.convs.filter((c) => c.id !== convId);
-      this.invites = this.invites.filter((i) => i.convId !== convId);
+      this.invites = this.invites.filter((i) => i.convId !== convId && !(i.shared && i.groupConvId === convId)); // its shared link too
       this.joins = this.joins.filter((j) => j.convId !== convId);
       await this.save();
       await this.resubscribe();
@@ -2051,6 +2056,62 @@ export class Client {
     });
   }
 
+  async republishGroupHello(rec) {
+    const conv = this.convs.find((c) => c.id === rec.groupConvId);
+    if (!conv || !this.isAdmin(conv) || conv.removed || conv.left) return;
+    const state = this.loadState(conv);
+    const h = JSON.stringify({ n: this.me.name, a: cleanAvatar(this.me.avatar) || undefined, m: null, g: { name: conv.name } });
+    const sig = await this.signLabeled(this.cs(rec.suite).impl, state.signaturePrivateKey, "hello", `${rec.helloTag}|${h}`);
+    await this.pool.publish(signEvent({ tags: [["h", rec.helloTag]], content: await seal(rec.secret, "hello", { h, spk: b64(getOwnLeafNode(state).signaturePublicKey), sig }) }));
+  }
+
+  async groupLink(convId, { reset = false } = {}) {
+    return this.enqueue(async () => {
+      const conv = this.convs.find((c) => c.id === convId);
+      if (!conv || conv.kind !== "group" || !this.isAdmin(conv)) throw new Error("only the group's admin invites");
+      let rec = this.invites.find((i) => i.groupConvId === convId && i.shared === true);
+      const approve = rec?.approve === true;
+      if (reset && rec) {
+        this.invites = this.invites.filter((i) => i !== rec);
+        rec = null;
+      }
+      if (!rec) {
+        rec = await this._createInvite({ groupConvId: convId, label: conv.name });
+        rec.shared = true;
+        rec.usedKpHashes = [];
+        rec.requests = [];
+        rec.approve = approve;
+        rec.invite.gl = 1;
+      }
+      await this.save();
+      await this.resubscribe();
+      return encodeInvite(rec.invite);
+    });
+  }
+
+  async deleteGroupLink(convId) {
+    return this.enqueue(async () => {
+      const before = this.invites.length;
+      this.invites = this.invites.filter((i) => !(i.groupConvId === convId && i.shared === true));
+      if (this.invites.length === before) return false;
+      await this.save();
+      await this.resubscribe();
+      this.onChange();
+      return true;
+    });
+  }
+
+  async setGroupLinkApproval(convId, on) {
+    return this.enqueue(async () => {
+      const rec = this.invites.find((i) => i.groupConvId === convId && i.shared === true);
+      if (!rec) return false;
+      rec.approve = on === true;
+      await this.save();
+      this.onChange();
+      return true;
+    });
+  }
+
   async _createInvite({ label, contact, text, groupConvId, pq }) {
     const secret = rand(16);
     const group = groupConvId ? this.convs.find((c) => c.id === groupConvId) : null;
@@ -2177,7 +2238,7 @@ export class Client {
         if (zw) return zw;
       }
       const join = {
-        id: hex(rand(6)), created: Date.now(), status: "waiting", secret, inviterName: inv.n, fpr: inv.f, relays, net: this.net, bot: !!inv.bot, suite,
+        id: hex(rand(6)), created: Date.now(), status: "waiting", secret, inviterName: inv.n, fpr: inv.f, relays, net: this.net, bot: !!inv.bot, shared: !!inv.gl, suite,
         welcomeTag: await rendezvousTag(secret, "welcome"), helloTag,
         hello: this.peeks.get(helloTag)?.hello || null, kpHash: hex(await sha256(kpMsg)),
         kp: encode(keyPackageEncoder, kp.publicPackage), priv: encode(privateKeyPackageEncoder, kp.privatePackage),
@@ -2438,7 +2499,7 @@ export class Client {
     if (typeof body?.kp !== "string") return;
     const { impl, ctx } = this.cs(inv.suite);
     const kpHash = hex(await sha256(unb64(body.kp)));
-    if (inv.reusable) {
+    if (inv.reusable || inv.shared) {
       if (inv.usedKpHashes.includes(kpHash)) return; // already answered (relays replay old events)
       inv.usedKpHashes = [...inv.usedKpHashes, kpHash].slice(-5000);
     } else if (inv.status !== "pending") {
@@ -2452,6 +2513,16 @@ export class Client {
     if (kpMsg.keyPackage.cipherSuite !== impl.id) return; // not made for this invitation's suite
     body.n = nameStr(body.n, 40) || "?";
     inv.usedKpHash = kpHash;
+    if (inv.shared && inv.approve) {
+      if (!inv.requests.some((r) => r.kpHash === kpHash) && inv.requests.length < 50) {
+        inv.requests.push({ kpHash, kp: body.kp, n: body.n, ts: Date.now() });
+        await this.save();
+        this.onChange();
+        const conv = this.convs.find((c) => c.id === inv.groupConvId);
+        try { if (conv) this.onAlert(conv, "notify.groupLinkRequest", { name: body.n, group: conv.name }); } catch (e) { console.warn(e); }
+      }
+      return;
+    }
     if (inv.kind === "group") return this.addToGroup(inv, body, kpMsg.keyPackage, kpHash);
 
     // A bot link: a fresh KeyPackage for each conversation, always with the link's signature key.
@@ -2510,10 +2581,12 @@ export class Client {
       return;
     }
     const add = await processKeyPackage({ context: this.csOf(state).ctx, state, keyPackage });
-    inv.status = "used";
-    inv.convId = conv.id;
+    if (!inv.shared) {
+      inv.status = "used";
+      inv.convId = conv.id;
+    }
     // Who came in with this invitation: the member's page shows the number or address it was sent to.
-    inv.person = hex(keyPackage.leafNode.signaturePublicKey).slice(0, 16);
+    if (!inv.shared) inv.person = hex(keyPackage.leafNode.signaturePublicKey).slice(0, 16);
     let res;
     try {
       res = await this._commit(conv, [add]); // waiting requests ride along in the same commit
@@ -2525,6 +2598,38 @@ export class Client {
     const out = await this.sealedWelcome(inv, res.newState, res.welcome, kpHash, { n: this.me.name, g: { name: conv.name, tag: conv.tag }, ...(a ? { a } : {}) });
     await this.pool.publish(out);
     inv.outbox = [];
+  }
+
+  async approveGroupRequest(convId, kpHash) {
+    return this.enqueue(async () => {
+      const rec = this.invites.find((i) => i.groupConvId === convId && i.shared === true);
+      const req = rec?.requests?.find((r) => r.kpHash === kpHash);
+      if (!rec || !req) return false;
+      let kpMsg;
+      try { kpMsg = decode(mlsMessageDecoder, unb64(req.kp)); } catch { return false; }
+      if (kpMsg?.wireformat !== wireformats.mls_key_package) return false;
+      await this.addToGroup(rec, { n: req.n }, kpMsg.keyPackage, req.kpHash);
+      rec.requests = rec.requests.filter((r) => r !== req);
+      await this.save();
+      this.onChange();
+      return true;
+    });
+  }
+
+  async declineGroupRequest(convId, kpHash) {
+    return this.enqueue(async () => {
+      const rec = this.invites.find((i) => i.groupConvId === convId && i.shared === true);
+      const req = rec?.requests?.find((r) => r.kpHash === kpHash);
+      const conv = rec && this.convs.find((c) => c.id === convId);
+      if (!rec || !req || !conv || !this.isAdmin(conv)) return false;
+      const state = this.loadState(conv);
+      const sig = await this.signLabeled(this.csOf(state).impl, state.signaturePrivateKey, "refused", `${rec.welcomeTag}|${req.kpHash}`);
+      await this.pool.publish(signEvent({ tags: [["h", rec.welcomeTag]], content: await seal(rec.secret, "welcome", { refused: "declined", kpHash: req.kpHash, spk: b64(getOwnLeafNode(state).signaturePublicKey), sig }) }));
+      rec.requests = rec.requests.filter((r) => r !== req);
+      await this.save();
+      this.onChange();
+      return true;
+    });
   }
 
   async onWelcome(join, evt) {
@@ -2539,6 +2644,12 @@ export class Client {
       const spk = unb64(body.spk);
       if (b64u.enc((await sha256(spk)).slice(0, 16)) !== join.fpr) return;
       if (!(await this.verifyLabeled(impl, spk, "refused", `${join.welcomeTag}|${body.kpHash}`, body.sig))) return;
+      if (body.refused === "declined") {
+        join.status = "declined";
+        await this.save();
+        this.onChange();
+        return;
+      }
       join.refusedSeen = true; // someone else used the link before us; decided below
       this.scheduleRefusalCheck(join);
       return;
@@ -2550,7 +2661,7 @@ export class Client {
     if (b64u.enc((await sha256(spk)).slice(0, 16)) !== join.fpr) return;
     if (!(await this.verifyLabeled(impl, spk, "welcome", `${join.welcomeTag}|${hex(await sha256(unb64(body.w)))}|${body.kpHash}|${body.m}`, body.sig))) return;
     if (body.kpHash !== join.kpHash) {
-      if (join.bot) return; // a bot link is shared on purpose: other people's welcomes are normal
+      if (join.bot || join.shared) return; // a reusable link: other people's welcomes are normal
       join.otherWelcomeSeen = true; // the inviter welcomed someone else: the link was used before us
       this.scheduleRefusalCheck(join);
       return;
@@ -2870,7 +2981,7 @@ export class Client {
       const name = conv.memberByIndex?.[target]?.name || "?";
       conv.messages.push(this.sysMsg("system.youHandedOver", { name }));
       const before = this.invites.length;
-      this.invites = this.invites.filter((i) => !(i.groupConvId === conv.id && i.status === "pending"));
+      this.invites = this.invites.filter((i) => !(i.groupConvId === conv.id && (i.status === "pending" || i.shared === true)));
       await this.save();
       if (this.invites.length !== before) await this.resubscribe();
       this.onChange();

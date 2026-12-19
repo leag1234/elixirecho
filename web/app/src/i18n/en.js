@@ -8,6 +8,24 @@
 //   other characters can make the SMS several times longer.
 // - Missing keys fall back to English.
 export default {
+  "glink.title": "Invitation link",
+  "glink.lede": "Anyone who has this link can join the group. Share it only where you want.",
+  "glink.create": "Create an invitation link",
+  "glink.copy": "Copy",
+  "glink.share": "Share",
+  "glink.copied": "Link copied",
+  "glink.approve": "Approve each newcomer",
+  "glink.approveHint": "Off: people who open the link join directly. On: you accept or decline each one.",
+  "glink.requests": "Waiting for your answer",
+  "glink.accept": "Accept",
+  "glink.decline": "Decline",
+  "glink.reset": "Reset the link",
+  "glink.resetConfirm": "The current link will stop working. Make a new one?",
+  "glink.delete": "Delete the link",
+  "glink.deleteConfirm": "The link will stop working.",
+  "glink.adminOnly": "Only the admin's device adds people: newcomers wait until it opens Echo.",
+  "notify.groupLinkRequest": "{name} wants to join {group}",
+  "join.declined": "{name} did not accept your request to join.",
   // --- shared -------------------------------------------------------------------------------
   "common.back": "Back",
   "common.cancel": "Cancel",
@@ -930,6 +948,7 @@ export default {
   "compose.pickUnavailable": "This browser can't open your contacts list: you'll pick the person in your messaging app at the next step.",
   "wall.title": "Continue in the Echo app",
   "wall.sentTitle": "Your reply is on its way",
+  "wall.readyTitle": "Echo is ready",
   "wall.keep": "To find Echo again and get the replies, keep it on your phone:",
   "wall.pwa": "Add Echo to the home screen",
   "wall.pwaFirst": "One tap, nothing to download. Recommended.",

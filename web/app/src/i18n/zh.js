@@ -1,6 +1,24 @@
 // 简体中文 （zh-CN）. Translated from en.js: same keys, same order. Chinese uses only the plural
 // category "other". Keys sms.* go into a text message: keep them short, plain quotes （"）.
 export default {
+  "glink.title": "邀请链接",
+  "glink.lede": "拥有此链接的任何人都可以加入群组。请仅在您希望的地方分享。",
+  "glink.create": "创建邀请链接",
+  "glink.copy": "复制",
+  "glink.share": "分享",
+  "glink.copied": "链接已复制",
+  "glink.approve": "逐一批准每位新成员",
+  "glink.approveHint": "关闭：打开链接的人直接加入。开启：您逐一接受或拒绝。",
+  "glink.requests": "等待您的答复",
+  "glink.accept": "接受",
+  "glink.decline": "拒绝",
+  "glink.reset": "重置链接",
+  "glink.resetConfirm": "当前链接将失效。要创建新链接吗？",
+  "glink.delete": "删除链接",
+  "glink.deleteConfirm": "链接将失效。",
+  "glink.adminOnly": "只有管理员的设备添加成员：新成员需等待它打开 Echo。",
+  "notify.groupLinkRequest": "{name} 想加入 {group}",
+  "join.declined": "{name} 未接受您的加入请求。",
   // --- shared -------------------------------------------------------------------------------
   "common.back": "返回",
   "common.cancel": "取消",
@@ -921,6 +939,7 @@ export default {
   "compose.pickUnavailable": "此浏览器无法打开通讯录：下一步你可以在消息应用里选择联系人。",
   "wall.title": "在 Echo 应用中继续",
   "wall.sentTitle": "你的回复正在发送",
+  "wall.readyTitle": "Echo 已准备就绪",
   "wall.keep": "为了再次找到 Echo 并收到回复，请把它保留在手机上：",
   "wall.pwa": "将 Echo 添加到主屏幕",
   "wall.pwaFirst": "一键操作，无需下载。推荐。",
