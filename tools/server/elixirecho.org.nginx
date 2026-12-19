@@ -7,8 +7,10 @@ server {
     index index.html;
     charset utf-8;
 
-    # Echo keeps no record of who uses it: no access log (errors only).
-    access_log off;
+    # Echo keeps no record of who uses it: no access log (errors only). The one exception is an anonymous
+    # counter (elixirecho-count.conf): time, file and status of the APK, update checks, web app launches and
+    # home page visits; no IP address, no browser, nothing that tells one person from another.
+    access_log /var/log/elixirecho/count.log echocount if=$echocount;
     error_log /var/log/nginx/elixirecho_error.log warn;
 
     add_header X-Content-Type-Options nosniff always;

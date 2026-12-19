@@ -1,0 +1,13 @@
+# Echo's anonymous counter (goes in /etc/logrotate.d/elixirecho-count): one file a day, 90 days kept.
+/var/log/elixirecho/count.log {
+	daily
+	missingok
+	rotate 90
+	compress
+	delaycompress
+	notifempty
+	create 0644 root root
+	postrotate
+		invoke-rc.d nginx rotate >/dev/null 2>&1
+	endscript
+}
