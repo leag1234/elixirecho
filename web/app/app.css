@@ -844,3 +844,14 @@ button.sender { background: none; min-height: 0; border-radius: var(--radius-s, 
 .choice-text { display: flex; flex-direction: column; gap: 2px; }
 .choice-hint { font-size: var(--fs-body-s); opacity: 0.75; }
 .muted-mark { margin-left: var(--space-1); opacity: 0.6; }
+
+/* Android install choices and direct-install instructions. */
+.install-choice { display: block; width: 100%; min-height: 0; padding: 12px 14px; text-align: left; border-radius: var(--radius-m); font-weight: 400; }
+.install-choice .choice-main { display: block; font-weight: 700; }
+.install-choice .choice-sub { display: block; margin-top: 2px; font-size: var(--fs-body-s); line-height: var(--lh-body-s); font-weight: 400; color: var(--text-muted); }
+.install-choice.primary .choice-sub { color: inherit; opacity: 0.82; }
+.install-steps { list-style: none; counter-reset: install-step; margin: 0 0 var(--space-3); padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.install-steps li { display: grid; grid-template-columns: auto 1fr; column-gap: var(--space-2); row-gap: 2px; align-items: start; }
+.install-steps li::before { counter-increment: install-step; content: counter(install-step); display: grid; place-items: center; width: 1.35rem; height: 1.35rem; border-radius: 50%; background: var(--primary); color: var(--on-primary); font-size: var(--fs-label); font-weight: 600; }
+.install-steps .step-main { grid-column: 2; font-weight: 700; }
+.install-steps .step-sub { grid-column: 2; font-size: var(--fs-body-s); line-height: var(--lh-body-s); color: var(--text-muted); }

@@ -41,6 +41,7 @@ try {
     await send("Page.setBypassCSP", { enabled: true });
     await send("Page.addScriptToEvaluateOnNewDocument", { source: `globalThis.OC_TEST_RELAY = ${JSON.stringify(TEST_RELAY)};` });
   }
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: `try { localStorage.setItem("oc-lang", "fr"); } catch {}` });
   await send("Emulation.setUserAgentOverride", { userAgent: "Mozilla/5.0 (Linux; Android 16; Pixel 5) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36" });
   await send("Emulation.setDeviceMetricsOverride", { width: 393, height: 851, deviceScaleFactor: 2, mobile: true });
   await send("Page.navigate", { url: APP });
@@ -66,8 +67,9 @@ try {
   await wait(`document.body.innerText.includes("Sur Android, vos contacts s'utilisent dans l'app Echo")`, "contacts tab");
   await shot("3-contacts");
   await click(/^Installer l'app$/);
-  await wait(`document.body.innerText.includes("L'app est déjà installée : continuer dedans")`, "get-app screen with a profile");
-  check(await ev(`[...document.querySelectorAll("button")].some((b) => /déjà installée : continuer dedans/.test(b.textContent))`), "with a profile: move it to the app (already installed)");
+  await wait(`document.querySelectorAll(".install-choice").length === 2 && document.body.innerText.includes("Plus tard")`, "get-app screen with a profile");
+  check(await ev(`[...document.querySelectorAll(".install-choice")].some((b) => b.textContent.includes("Installer l'app Echo"))`), "with a profile: the app choice");
+  check(await ev(`[...document.querySelectorAll(".install-choice")].some((b) => b.textContent.includes("Ajouter Echo à l'écran d'accueil"))`), "with a profile: the home-screen choice");
   await shot("4-getapp-profile");
   await click(/Plus tard/);
   await wait(`!!document.querySelector(".tabbar")`, "back home");

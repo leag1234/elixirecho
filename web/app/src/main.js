@@ -3044,6 +3044,7 @@ function renderWrite() {
 // In an Android browser, once the person has written (a reply, an invitation): Echo continues in the
 // app only (contacts, reliable notifications). The conversations follow through a device link.
 const needsApp = () => androidBrowser && client.me && !client.tor
+  && !installed() && !webChosen() && !ui.webOk
   && (client.convs.length || client.joins.length || client.invites.length || client.links.some((l) => l.handoff));
 // "Install the app" in the Android browser, with a profile: the state goes into the APK (transfer.js), and
 // this copy keeps still from now on. Without a profile: the plain APK. next: where the person was going.
@@ -3112,14 +3113,48 @@ function renderWall() {
       // with the conversations in it.
       h("a", { class: "button primary big", href: appIntent("", `${location.origin}${location.pathname}#reinstall`) }, t("wall.open"))),
   ];
-  return [
-    h("header", { class: "hero" }, appLogo(), h("h1", { class: "t-title-l" }, t("wall.title"))),
+  if (ui.apkSteps) return [
+    h("header", { class: "hero" }, appLogo(), h("h1", { class: "t-title-l" }, t("apk.title"))),
     h("section", { class: "card" },
-      h("p", {}, t(client.joins.length || client.convs.length ? "wall.textReplied" : "wall.text")),
-      installButton("button primary big", t("wall.install"), ""),
-      h("p", { class: "hint" }, t("wall.installHint")),
+      h("p", {}, t("apk.lede")),
+      h("ol", { class: "install-steps" },
+        h("li", {}, h("span", { class: "step-main" }, t("apk.q1")), h("span", { class: "step-sub" }, t("apk.q1Sub"))),
+        h("li", {}, h("span", { class: "step-main" }, t("apk.q2")), h("span", { class: "step-sub" }, t("apk.q2Sub")))),
+      installButton("button primary big", t("apk.download"), ""),
       installButton("button", t("wall.continue"), "", { open: true }),
-      h("p", { class: "hint" }, t("wall.continueHint"))),
+      h("p", { class: "hint" }, t("wall.continueHint")),
+      h("button", { class: "text", onclick: () => { ui.apkSteps = false; render(); } }, t("common.back"))),
+  ];
+  return [
+    h("header", { class: "hero" }, appLogo(), h("h1", { class: "t-title-l" }, t(client.joins.length || client.convs.length ? "wall.sentTitle" : "wall.title"))),
+    h("section", { class: "card" },
+      h("p", {}, t("wall.keep")),
+      ...installChoices()),
+    h("button", { class: "text", onclick: () => { try { localStorage.setItem("echo-web-ok", "1"); } catch {} ui.webOk = true; forgetUrlInvite(); go({ name: "home" }); } }, t("getapp.browser")),
+  ];
+}
+
+function installChoices() {
+  const pwaFirst = !!installPrompt;
+  const choice = (primary, main, sub, onclick) => h("button", { class: `install-choice${primary ? " primary" : ""}`, onclick },
+    h("span", { class: "choice-main" }, main),
+    h("span", { class: "choice-sub" }, sub));
+  const pwa = () => choice(pwaFirst, t("wall.pwa"), t(pwaFirst ? "wall.pwaFirst" : "wall.pwaSecond"), async () => {
+    if (!installPrompt) { ui.pwaHelp = true; return render(); }
+    await installPrompt.prompt();
+    await installPrompt.userChoice.catch(() => {});
+    installPrompt = null;
+    render();
+  });
+  const app = () => choice(!pwaFirst, t("wall.app"), t(pwaFirst ? "wall.appSecond" : "wall.appFirst"), () => { ui.apkSteps = true; render(); });
+  return [
+    ...pwaFirst ? [pwa(), app()] : [app(), pwa()],
+    ui.pwaHelp ? h("section", { class: "card" },
+      h("p", { class: "section-title" }, t("pwa.title")),
+      h("ol", { class: "install-steps" },
+        h("li", {}, h("span", { class: "step-main" }, t("pwa.step1"))),
+        h("li", {}, h("span", { class: "step-main" }, t("pwa.step2")))),
+      h("button", { class: "text", onclick: () => { ui.pwaHelp = false; render(); } }, t("pwa.ok"))) : null,
   ];
 }
 
@@ -3129,6 +3164,7 @@ function renderWall() {
 const webChosen = () => { try { return localStorage.getItem("echo-web-ok") === "1"; } catch { return false; } };
 function renderGetApp() {
   const fresh = !client.me;
+  const choices = installChoices();
   return [
     h("header", { class: "hero welcome" }, appLogo(),
       h("h1", { class: "t-title-l" }, t("getapp.title")),
@@ -3138,12 +3174,11 @@ function renderGetApp() {
         h("li", {}, icon("bell"), t("getapp.notify")),
         h("li", {}, icon("qr-code"), t("getapp.scan")))),
     h("section", { class: "card" },
-      installButton("button primary big", t("wall.install"), view.next),
-      h("p", { class: "hint" }, t("wall.installHint")),
       // Already installed: open it (a new profile there), or move this one there with its conversations.
-      fresh ? h("a", { class: "button", href: appIntent("", true) }, t("getapp.open"))
-        : installButton("button", t("wall.continue"), view.next, { open: true }),
-      fresh ? null : h("p", { class: "hint" }, t("wall.continueHint"))),
+      fresh ? [installButton("button primary big", t("wall.install"), view.next),
+        h("p", { class: "hint" }, t("wall.installHint")),
+        h("a", { class: "button", href: appIntent("", true) }, t("getapp.open"))]
+        : choices),
     fresh
       ? h("button", { class: "text", onclick: () => { try { localStorage.setItem("echo-web-ok", "1"); } catch {} ui.webOk = true; render(); } }, t("getapp.browser"))
       : h("button", { class: "text", onclick: () => go({ name: "home" }) }, t("getapp.later")),

@@ -47,6 +47,7 @@ async function chrome({ mark = null, downloads = null } = {}) {
     await send("Page.setBypassCSP", { enabled: true });
     await send("Page.addScriptToEvaluateOnNewDocument", { source: `globalThis.OC_TEST_RELAY = ${JSON.stringify(TEST_RELAY)};` });
   }
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: `try { localStorage.setItem("oc-lang", "fr"); } catch {}` });
   if (mark !== null) await send("Page.addScriptToEvaluateOnNewDocument", { source: stub(mark) });
   await send("Emulation.setUserAgentOverride", { userAgent: UA });
   await send("Emulation.setDeviceMetricsOverride", { width: 393, height: 851, deviceScaleFactor: 2, mobile: true });
@@ -80,8 +81,10 @@ try {
   await browser.send("Page.navigate", { url: `${APP}#i=${fragment}` });
   await browser.wait(`!!document.getElementById("reply") && document.body.innerText.includes("Coucou Bob")`, "invitation read");
   await browser.ev(`(() => { const n = document.getElementById("name"); if (n) n.value = "Bob"; document.getElementById("reply").value = "Salut Alice"; document.getElementById("reply").form.requestSubmit(); return 1; })()`);
-  await browser.wait(`[...document.querySelectorAll("button")].some((b) => b.textContent.includes("Installer l'app"))`, "install screen after the reply");
-  await browser.ev(`[...document.querySelectorAll("button")].find((b) => b.textContent.includes("Installer l'app")).click(), 1`);
+  await browser.wait(`document.querySelectorAll(".install-choice").length === 2`, "install choice after the reply");
+  await browser.ev(`[...document.querySelectorAll(".install-choice")].find((b) => b.textContent.includes("Installer l'app")).click(), 1`);
+  await browser.wait(`[...document.querySelectorAll("button")].some((b) => b.textContent.includes("Télécharger Echo"))`, "download button");
+  await browser.ev(`[...document.querySelectorAll("button")].find((b) => b.textContent.includes("Télécharger Echo")).click(), 1`);
   let apk = null;
   for (let i = 0; i < 100 && !apk; i++) { await new Promise((r) => setTimeout(r, 300)); try { apk = Deno.readFileSync(`${dl}/echo.apk`); } catch {} }
   check(!!apk, "browser: echo.apk downloaded");
