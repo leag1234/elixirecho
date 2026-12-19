@@ -937,6 +937,7 @@ export default {
   "pwa.step1": "Touchez ⋮ en haut à droite",
   "pwa.step2": "Touchez « Ajouter à l'écran d'accueil » (ou « Installer »)",
   "pwa.ok": "J'ai compris",
+  "pwa.added": "Echo est sur votre écran d'accueil.",
   "apk.title": "Android va vous poser deux questions",
   "apk.lede": "C'est normal pour une app téléchargée directement, hors des stores.",
   "apk.q1": "« Autoriser cette source »",

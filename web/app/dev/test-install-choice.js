@@ -73,14 +73,16 @@ try {
   await wait(`!document.body.innerText.includes("Touchez ⋮ en haut à droite")`, "guide closed");
 
   step = "prompt";
-  await ev(`window.__nativeInstallPromptBlocked = false; window.__prompted = 0; const e = new Event("beforeinstallprompt", { cancelable: true }); e.prompt = async () => { window.__prompted = 1; }; e.userChoice = Promise.resolve({ outcome: "accepted" }); window.dispatchEvent(e), 1`);
+  await ev(`window.__nativeInstallPromptBlocked = false; window.__prompted = 0; const e = new Event("beforeinstallprompt", { cancelable: true }); e.prompt = async () => { window.__prompted = 1; }; e.userChoice = Promise.resolve({ outcome: "dismissed" }); window.dispatchEvent(e), 1`);
   await wait(`document.querySelector(".install-choice")?.innerText.includes("Ajouter Echo à l'écran d'accueil")`, "prompt reorders the choices");
   check(await click(`document.querySelector(".install-choice")`), "tap the home-screen prompt choice");
   await wait(`window.__prompted === 1`, "the browser prompt was used");
 
   step = "apk steps";
-  await wait(`document.querySelector(".install-choice")?.innerText.includes("Installer l'app Echo")`, "app first again after the prompt");
-  check(await click(`document.querySelector(".install-choice")`), "tap the app choice");
+  // Declined: the browser's offer is used up, but this browser can install: the home screen stays first.
+  await new Promise((r) => setTimeout(r, 500));
+  check((await ev(`document.querySelector(".install-choice")?.innerText || ""`)).includes("Ajouter Echo à l'écran d'accueil"), "home screen still first after a declined prompt");
+  check(await click(`[...document.querySelectorAll(".install-choice")].find((b) => b.innerText.includes("Installer l'app Echo"))`), "tap the app choice");
   await wait(`document.body.innerText.includes("Android va vous poser deux questions")`, "app install steps");
   check((await text()).includes("Télécharger Echo (1 Mo)"), "the existing download button is shown");
   await shot("steps");
@@ -95,6 +97,16 @@ try {
   await send("Page.reload");
   await wait(`!!document.querySelector(".tabbar") && !document.querySelector(".install-choice")`, "still home after a reload");
   check((await text()).includes("Installez l'app Echo : vos contacts et des notifications fiables."), "the top bar still offers the app");
+
+  step = "added";
+  // The bar's button: the same choices; this time the browser's install is accepted -> home, with a word.
+  check(await click(`[...document.querySelectorAll(".topbar button")].pop()`), "tap the bar's install button");
+  await wait(`document.querySelectorAll(".install-choice").length === 2`, "the choices from the bar");
+  await ev(`window.__nativeInstallPromptBlocked = false; window.__prompted = 0; const e = new Event("beforeinstallprompt", { cancelable: true }); e.prompt = async () => { window.__prompted = 1; }; e.userChoice = Promise.resolve({ outcome: "accepted" }); window.dispatchEvent(e), 1`);
+  await wait(`document.querySelector(".install-choice")?.innerText.includes("Ajouter Echo à l'écran d'accueil")`, "home screen first with the prompt");
+  check(await click(`document.querySelector(".install-choice")`), "tap the home-screen choice");
+  await wait(`window.__prompted === 1 && !!document.querySelector(".tabbar")`, "accepted: back home");
+  check((await text()).includes("Echo est sur votre écran d'accueil."), "says Echo is on the home screen");
 
   step = "alice";
   alice.onEvent = realOnEvent;

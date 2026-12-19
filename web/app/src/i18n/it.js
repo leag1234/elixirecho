@@ -938,6 +938,7 @@ export default {
   "pwa.step1": "Tocca ⋮ in alto a destra",
   "pwa.step2": "Tocca «Aggiungi alla schermata Home» (o «Installa»)",
   "pwa.ok": "Ho capito",
+  "pwa.added": "Echo è nella schermata Home.",
   "apk.title": "Android ti farà due domande",
   "apk.lede": "È normale per un'app scaricata direttamente, fuori dagli store.",
   "apk.q1": "«Consenti da questa fonte»",

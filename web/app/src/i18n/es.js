@@ -938,6 +938,7 @@ export default {
   "pwa.step1": "Toca ⋮ arriba a la derecha",
   "pwa.step2": "Toca «Añadir a pantalla de inicio» (o «Instalar»)",
   "pwa.ok": "Entendido",
+  "pwa.added": "Echo ya está en tu pantalla de inicio.",
   "apk.title": "Android te hará dos preguntas",
   "apk.lede": "Es normal para una app descargada directamente, fuera de las tiendas.",
   "apk.q1": "«Permitir desde esta fuente»",

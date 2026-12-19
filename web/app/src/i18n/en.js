@@ -946,6 +946,7 @@ export default {
   "pwa.step1": "Tap ⋮ at the top right",
   "pwa.step2": "Tap “Add to home screen” (or “Install”)",
   "pwa.ok": "Got it",
+  "pwa.added": "Echo is on your home screen.",
   "apk.title": "Android will ask you two questions",
   "apk.lede": "That's normal for an app downloaded directly, outside the stores.",
   "apk.q1": "“Allow from this source”",

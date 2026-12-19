@@ -3135,15 +3135,23 @@ function renderWall() {
 }
 
 function installChoices() {
-  const pwaFirst = !!installPrompt;
+  // A browser that offered one-tap install once keeps the home screen first (the offer is used up after a tap).
+  const pwaFirst = !!installPrompt || !!ui.canOneTap;
   const choice = (primary, main, sub, onclick) => h("button", { class: `install-choice${primary ? " primary" : ""}`, onclick },
     h("span", { class: "choice-main" }, main),
     h("span", { class: "choice-sub" }, sub));
   const pwa = () => choice(pwaFirst, t("wall.pwa"), t(pwaFirst ? "wall.pwaFirst" : "wall.pwaSecond"), async () => {
     if (!installPrompt) { ui.pwaHelp = true; return render(); }
     await installPrompt.prompt();
-    await installPrompt.userChoice.catch(() => {});
+    const choice = await installPrompt.userChoice.catch(() => null);
     installPrompt = null;
+    if (choice?.outcome === "accepted") { // Echo is on the home screen: nothing more to ask here
+      try { localStorage.setItem("echo-web-ok", "1"); } catch {}
+      ui.webOk = true;
+      notices.push(t("pwa.added"));
+      forgetUrlInvite();
+      return go({ name: "home" });
+    }
     render();
   });
   const app = () => choice(!pwaFirst, t("wall.app"), t(pwaFirst ? "wall.appSecond" : "wall.appFirst"), () => { ui.apkSteps = true; render(); });
@@ -3451,7 +3459,7 @@ function renderSecurity() {
 // The event itself is caught by theme.js, which runs before anything else (see there).
 let installPrompt = window.echoInstallPrompt || null;
 window.addEventListener("echo-installable", () => { installPrompt = window.echoInstallPrompt; render(); });
-window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installPrompt = e; render(); });
+window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installPrompt = e; ui.canOneTap = true; render(); });
 window.addEventListener("appinstalled", () => { installPrompt = null; render(); });
 const installed = () => inApp || matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 function installCard() {

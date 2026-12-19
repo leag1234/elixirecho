@@ -938,6 +938,7 @@ export default {
   "pwa.step1": "Tik rechtsboven op ⋮",
   "pwa.step2": "Tik op “Toevoegen aan startscherm” (of “Installeren”)",
   "pwa.ok": "Begrepen",
+  "pwa.added": "Echo staat nu op je beginscherm.",
   "apk.title": "Android stelt je twee vragen",
   "apk.lede": "Dat is normaal voor een app die je rechtstreeks downloadt, buiten de stores.",
   "apk.q1": "“Toestaan vanaf deze bron”",

@@ -937,6 +937,7 @@ export default {
   "pwa.step1": "点按右上角的 ⋮",
   "pwa.step2": "点按“添加到主屏幕”（或“安装”）",
   "pwa.ok": "知道了",
+  "pwa.added": "Echo 已添加到主屏幕。",
   "apk.title": "Android 会问你两个问题",
   "apk.lede": "对于直接下载、不在应用商店内的应用，这是正常现象。",
   "apk.q1": "“允许来自此来源”",

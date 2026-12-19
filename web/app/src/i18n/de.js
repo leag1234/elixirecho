@@ -938,6 +938,7 @@ export default {
   "pwa.step1": "Tippe oben rechts auf ⋮",
   "pwa.step2": "Tippe auf „Zum Startbildschirm hinzufügen“ (oder „Installieren“)",
   "pwa.ok": "Verstanden",
+  "pwa.added": "Echo ist jetzt auf deinem Startbildschirm.",
   "apk.title": "Android stellt dir zwei Fragen",
   "apk.lede": "Das ist normal für eine direkt heruntergeladene App außerhalb der Stores.",
   "apk.q1": "„Von dieser Quelle zulassen“",
