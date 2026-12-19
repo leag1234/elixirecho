@@ -342,6 +342,7 @@ export default {
   "link.scanThis": "在你已使用 Echo 的设备上打开 Echo，点按聊天列表顶部的二维码按钮，对准此二维码：",
   "scan.title": "扫描二维码",
   "scan.aim": "将相机对准另一块屏幕上的二维码。",
+  "scan.startCamera": "启动相机",
   "scan.starting": "正在启动相机…",
   "scan.notEcho": "这不是 Echo 二维码。请扫描邀请，或你另一台设备显示的二维码。",
   "scan.denied": "Echo 无法使用相机。请在浏览器的网站设置中允许，或在下方粘贴链接。",

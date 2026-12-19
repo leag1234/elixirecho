@@ -986,15 +986,23 @@ function renderScan() {
     video.className = "scan-video";
     video.muted = true;
     video.playsInline = true;
+    video.autoplay = true;
     video.setAttribute("playsinline", "");
-    scan = { video, state: "starting", wrong: false };
+    scan = { video, state: "starting", wrong: false, stalled: false };
     const mine = scan;
     scan.scanner = new Scanner((text) => {
       if (openScanned(text)) return true;
       if (scan === mine && !mine.wrong) { mine.wrong = true; render(); }
       return false;
     });
-    scan.scanner.start(video).then(() => { if (scan === mine) { mine.state = "on"; render(); } }, (e) => {
+    // The camera is on but the picture does not move (a phone that refused to play it): a tap starts it.
+    video.addEventListener("playing", () => { if (scan === mine && mine.stalled) { mine.stalled = false; render(); } });
+    scan.scanner.start(video).then(() => {
+      if (scan !== mine) return;
+      mine.state = "on";
+      render();
+      setTimeout(() => { if (scan === mine && !mine.scanner.stopped && (video.paused || video.readyState < 2)) { mine.stalled = true; render(); } }, 2000);
+    }, (e) => {
       if (scan !== mine) return;
       mine.state = e?.key === "scan.noDecoder" ? "nodecoder" : /NotAllowed|Security/.test(e?.name || "") ? "denied" : "error";
       mine.scanner.stop();
@@ -1008,7 +1016,8 @@ function renderScan() {
     h("header", { class: "bar" }, back(), h("h1", {}, t("scan.title"))),
     failed
       ? h("p", { class: "notice" }, t(scan.state === "denied" ? "scan.denied" : scan.state === "nodecoder" ? "scan.noDecoder" : "scan.error"))
-      : h("div", { class: "scan-frame" }, scan.video, h("span", { class: "scan-aim", "aria-hidden": "true" })),
+      : h("div", { class: "scan-frame" }, scan.video, h("span", { class: "scan-aim", "aria-hidden": "true" }),
+        scan.stalled ? h("button", { type: "button", class: "primary scan-start", onclick: () => scan?.video.play().catch(() => {}) }, icon("camera", "inline"), t("scan.startCamera")) : null),
     failed ? null : h("p", { class: scan.wrong ? "warn" : "hint", role: "status" },
       scan.wrong ? t("scan.notEcho") : scan.state === "starting" ? t("scan.starting") : t("scan.aim")),
     h("details", { class: "known", open: failed },

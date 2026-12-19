@@ -341,6 +341,7 @@ export default {
   "link.scanThis": "Sul dispositivo dove usi già Echo, apri Echo, tocca il pulsante del codice QR in cima alle chat e inquadra questo codice:",
   "scan.title": "Scansiona un codice",
   "scan.aim": "Inquadra il codice QR sull'altro schermo.",
+  "scan.startCamera": "Avvia la fotocamera",
   "scan.starting": "Avvio della fotocamera…",
   "scan.notEcho": "Non è un codice di Echo. Scansiona un invito o il codice mostrato dall'altro dispositivo.",
   "scan.denied": "Echo non può usare la fotocamera. Consentilo nelle impostazioni del sito del browser oppure incolla il link qui sotto.",

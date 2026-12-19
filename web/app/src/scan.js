@@ -68,6 +68,12 @@ export class Scanner {
     this.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
     if (this.stopped) { this.stop(); return; }
     video.srcObject = this.stream;
+    // Some phones (seen on a Blackview) refuse the first play(): the camera is on but the picture stays
+    // black. Try again when the first frames arrive; the page also offers a tap to start (renderScan).
+    video.autoplay = true;
+    const again = () => { if (!this.stopped && video.paused) video.play().catch(() => {}); };
+    video.addEventListener("loadedmetadata", again, { once: true });
+    video.addEventListener("canplay", again, { once: true });
     await video.play().catch(() => {});
     let last = "";
     const tick = async () => {

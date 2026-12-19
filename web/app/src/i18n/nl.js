@@ -341,6 +341,7 @@ export default {
   "link.scanThis": "Open Echo op het apparaat waarop je het al gebruikt, tik bovenaan je chats op de QR-codeknop en richt de camera op deze code:",
   "scan.title": "Code scannen",
   "scan.aim": "Richt de camera op de QR-code op het andere scherm.",
+  "scan.startCamera": "Camera starten",
   "scan.starting": "Camera starten…",
   "scan.notEcho": "Dit is geen Echo-code. Scan een uitnodiging of de code die je andere apparaat toont.",
   "scan.denied": "Echo heeft geen toegang tot de camera. Sta het toe in de site-instellingen van je browser, of plak hieronder de link.",

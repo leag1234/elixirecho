@@ -54,6 +54,14 @@ try {
   }
   const NODETECT = !!Deno.env.get("NODETECT");
   if (NODETECT) { await send("Page.enable"); await send("Page.addScriptToEvaluateOnNewDocument", { source: "delete window.BarcodeDetector; delete Window.prototype.BarcodeDetector;" }); }
+  // STALL: a phone that refuses to play the camera (seen on a Blackview): the picture stays black until a tap.
+  const STALL = !!Deno.env.get("STALL");
+  if (STALL) { await send("Page.enable"); await send("Page.addScriptToEvaluateOnNewDocument", { source: `
+    window.__block = true;
+    const realPlay = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () { if (window.__block) { this.pause(); return Promise.reject(new DOMException("blocked", "NotAllowedError")); } return realPlay.call(this); };
+    document.addEventListener("playing", (e) => { if (window.__block) e.target.pause(); }, true);
+    navigator.mediaDevices.getUserMedia = async () => { const c = document.createElement("canvas"); c.width = 64; c.height = 64; const g = c.getContext("2d"); setInterval(() => { g.fillStyle = "#" + (100 + Math.floor(Math.random() * 800)); g.fillRect(0, 0, 64, 64); }, 100); return c.captureStream(10); };` }); }
   await send("Page.navigate", { url: APP });
   await wait(`!!document.getElementById("name")`, "onboarding");
   console.log("BarcodeDetector:", await ev(`("BarcodeDetector" in window) ? BarcodeDetector.getSupportedFormats().then(f => f.join(",")) : "absent"`));
@@ -68,6 +76,14 @@ try {
     Deno.writeFileSync(Deno.env.get("SHOT"), Uint8Array.from(atob(shot.data), (c) => c.charCodeAt(0)));
   }
   console.log("scanner:", await ev(`document.querySelector("main").innerText.replace(/\\n+/g, " | ").slice(0, 200)`));
+  if (STALL) {
+    await wait(`!!document.querySelector(".scan-start")`, "the tap-to-start button on a stalled camera", 10000);
+    if (Deno.env.get("SHOT")) { const shot = await send("Page.captureScreenshot", { format: "png" }); Deno.writeFileSync(Deno.env.get("SHOT"), Uint8Array.from(atob(shot.data), (c) => c.charCodeAt(0))); }
+    await ev(`window.__block = false; document.querySelector(".scan-start").click(), 1`);
+    await wait(`!document.querySelector(".scan-start") && !document.querySelector(".scan-video").paused`, "the camera plays after the tap", 10000);
+    console.log("SCAN STALL OK");
+    await done(0);
+  }
   if (NODETECT) {
     await wait(`document.body.innerText.includes("ne sait pas encore lire")`, "no-decoder message");
     await ev(`(() => { const i = document.getElementById("scanpaste"); i.value = ${JSON.stringify("Rejoins-moi : " + link)}; i.form.requestSubmit(); return 1; })()`);
@@ -82,6 +98,9 @@ try {
   const child = await new Deno.Command(Deno.execPath(), { args: ["run", "-A", "--config", new URL("../../../bots/deno.json", import.meta.url).pathname, new URL(import.meta.url).pathname, APP], env: { NODETECT: "1", ...(TEST_RELAY ? { OC_TEST_RELAY: TEST_RELAY } : {}) } }).output();
   const out = new TextDecoder().decode(child.stdout);
   console.log(out.trim().split("\n").slice(-2).join("\n"));
-  console.log(out.includes("SCAN FALLBACK OK") ? "SCAN OK" : "SCAN FAILED (fallback)");
-  await done(out.includes("SCAN FALLBACK OK") ? 0 : 1);
+  const stall = new TextDecoder().decode((await new Deno.Command(Deno.execPath(), { args: ["run", "-A", "--config", new URL("../../../bots/deno.json", import.meta.url).pathname, new URL(import.meta.url).pathname, APP], env: { STALL: "1", ...(TEST_RELAY ? { OC_TEST_RELAY: TEST_RELAY } : {}) } }).output()).stdout);
+  console.log(stall.trim().split("\n").slice(-1).join("\n"));
+  const ok = out.includes("SCAN FALLBACK OK") && stall.includes("SCAN STALL OK");
+  console.log(ok ? "SCAN OK" : "SCAN FAILED (fallback or stalled camera)");
+  await done(ok ? 0 : 1);
 } catch (e) { console.log("SCAN FAILED", e.message, await ev(`document.body.innerText.slice(0, 400)`)); await done(1); }

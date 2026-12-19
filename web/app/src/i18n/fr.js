@@ -342,6 +342,7 @@ export default {
   "link.scanThis": "Sur l'appareil où vous utilisez déjà Echo, ouvrez Echo, touchez le bouton QR code en haut de vos discussions et visez ce code :",
   "scan.title": "Scanner un code",
   "scan.aim": "Visez le code QR affiché sur l'autre écran.",
+  "scan.startCamera": "Démarrer la caméra",
   "scan.starting": "Démarrage de l'appareil photo…",
   "scan.notEcho": "Ce n'est pas un code Echo. Scannez une invitation, ou le code affiché par votre autre appareil.",
   "scan.denied": "Echo n'a pas accès à l'appareil photo. Autorisez-le dans les réglages du site, ou collez le lien ci-dessous.",

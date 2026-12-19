@@ -341,6 +341,7 @@ export default {
   "link.scanThis": "Öffne Echo auf dem Gerät, auf dem du es schon nutzt, tippe oben in deinen Chats auf die QR-Code-Taste und richte die Kamera auf diesen Code:",
   "scan.title": "Code scannen",
   "scan.aim": "Richte die Kamera auf den QR-Code auf dem anderen Bildschirm.",
+  "scan.startCamera": "Kamera starten",
   "scan.starting": "Kamera wird gestartet …",
   "scan.notEcho": "Das ist kein Echo-Code. Scanne eine Einladung oder den Code, den dein anderes Gerät anzeigt.",
   "scan.denied": "Echo hat keinen Zugriff auf die Kamera. Erlaube ihn in den Website-Einstellungen deines Browsers oder füge unten den Link ein.",
