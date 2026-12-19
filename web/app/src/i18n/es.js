@@ -88,6 +88,8 @@ export default {
   "home.groupInvitePreview": "Invitación al grupo “{group}”",
   "home.notOpened": "aún no ha abierto tu enlace",
   "home.waitingFor": "{name} tiene que abrir Echo para añadirte",
+  "home.waitingApproval": "Esperando a que {name} te acepte",
+  "home.declinedBy": "{name} no aceptó tu solicitud",
   "home.pickOne": "Elige un chat o escribe a alguien.",
   "home.notifAsk": "¿Recibir avisos de mensajes nuevos, incluso con Echo cerrado? Solo verás “Mensaje nuevo”, nunca el contenido.",
   "home.notifEnable": "Activar",
@@ -198,6 +200,8 @@ export default {
   "join.refused": "Otra persona ya usó esta invitación. Avísale a {name} por teléfono: puede que hayan interceptado el enlace.",
   "join.rejected": "La respuesta no vino de {name}. Chat rechazado.",
   "join.waiting": "Esperando a {name}: el chat se abrirá en cuanto {name} abra Echo. Puedes cerrar esta página y volver más tarde.",
+  "join.waitingApproval": "Esperando a que {name} acepte tu solicitud. Puedes cerrar esta página y volver más tarde.",
+  "join.forget": "Quitar de la lista",
   "join.writeWhileWaiting": "Escribir mientras esperas",
 
   // --- writing to someone ---------------------------------------------------------------------

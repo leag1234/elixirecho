@@ -1488,12 +1488,13 @@ function renderJoin() {
   } else if (join.status === "refused") {
     body.push(h("p", { class: "notice" }, t("join.refused", { name: inviter })));
   } else if (join.status === "declined") {
-    body.push(h("p", { class: "notice" }, t("join.declined", { name: inviter })));
+    body.push(h("p", { class: "notice" }, t("join.declined", { name: inviter })),
+      h("button", { type: "button", class: "text", onclick: async () => { await client.forgetJoin(join.id); go({ name: "home" }); } }, t("join.forget")));
   } else if (join.status === "rejected") {
     body.push(h("p", { class: "notice" }, t("join.rejected", { name: inviter })));
   } else {
     body.push(
-      h("p", { class: "hint pulse" }, t("join.waiting", { name: inviter })),
+      h("p", { class: "hint pulse" }, t(join.hello?.g?.ap ? "join.waitingApproval" : "join.waiting", { name: inviter })),
       composer((text) => client.queueMessage({ joinId: join.id }, text), t("join.writeWhileWaiting")));
   }
   return [
@@ -1631,6 +1632,7 @@ function renderHome({ archived = false } = {}) {
   const archivedCount = archived ? 0 : all.length - items.length;
   const pending = archived ? [] : client.invites.filter((i) => i.status === "pending" && i.kind !== "group");
   const waiting = archived ? [] : client.joins.filter((j) => j.status === "waiting");
+  const declined = archived ? [] : client.joins.filter((j) => j.status === "declined"); // a group link's admin said no
   const preview = (c) => {
     const m = lastOf(c);
     if (!m) { const last = c.messages.at(-1); return [(last && sysText(last)) || t("home.convOpened")]; }
@@ -1689,7 +1691,12 @@ function renderHome({ archived = false } = {}) {
         avatar(j.inviterName, j.hello?.a),
         h("span", { class: "row-main" },
           h("span", { class: "row-top" }, h("span", { class: "row-title" }, j.hello?.g ? j.hello.g.name : j.inviterName), h("span", { class: "row-time" }, fmtWhen(j.created))),
-          h("span", { class: "row-sub" }, icon("clock", "inline"), t("home.waitingFor", { name: j.inviterName })))))),
+          h("span", { class: "row-sub" }, icon("clock", "inline"), t(j.hello?.g?.ap ? "home.waitingApproval" : "home.waitingFor", { name: j.inviterName })))))),
+      declined.map((j) => h("li", {}, h("button", { class: "row muted", onclick: () => go({ name: "join", joinId: j.id }) },
+        avatar(j.inviterName, j.hello?.a),
+        h("span", { class: "row-main" },
+          h("span", { class: "row-top" }, h("span", { class: "row-title" }, j.hello?.g ? j.hello.g.name : j.inviterName), h("span", { class: "row-time" }, fmtWhen(j.created))),
+          h("span", { class: "row-sub warn" }, icon("triangle-alert", "inline"), t("home.declinedBy", { name: j.inviterName })))))),
       archivedCount ? h("li", {}, h("button", { class: "row muted archived-row", onclick: () => go({ name: "archived" }) },
         h("span", { class: "avatar archived-icon", "aria-hidden": "true" }, icon("archive")),
         h("span", { class: "row-main" }, h("span", { class: "row-title" }, t("home.archived", { n: archivedCount }))))) : null,
@@ -3165,7 +3172,12 @@ function renderMoved() {
 }
 // The person wrote something (a reply to an invitation): their message is on its way. Joining a group with
 // no message, or a conversation that only received: Echo is ready.
-const wrote = () => client.joins.some((j) => j.outbox?.length) || client.convs.some((c) => c.messages?.some((m) => m.from === "me" && m.text));
+// Only what just happened counts: joining a group without a message, after replying to someone else before, is "ready".
+const wrote = () => {
+  const last = client.joins.reduce((a, j) => (!a || (j.created || 0) > (a.created || 0) ? j : a), null);
+  if (last?.hello?.g && !last.outbox?.length) return false;
+  return client.joins.some((j) => j.outbox?.length) || client.convs.some((c) => c.messages?.some((m) => m.from === "me" && m.text));
+};
 function renderWall() {
   // Done once everything went to the app; a new invitation answered here since then goes too.
   const moved = client.links.some((l) => l.handoff && l.status === "active") && !client.joins.some((j) => j.status === "waiting");

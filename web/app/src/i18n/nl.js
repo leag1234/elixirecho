@@ -88,6 +88,8 @@ export default {
   "home.groupInvitePreview": "Uitnodiging voor de groep ‘{group}’",
   "home.notOpened": "heeft je link nog niet geopend",
   "home.waitingFor": "{name} moet Echo openen om je toe te voegen",
+  "home.waitingApproval": "Wachten tot {name} je accepteert",
+  "home.declinedBy": "{name} heeft je verzoek niet geaccepteerd",
   "home.pickOne": "Kies een chat, of stuur iemand een bericht.",
   "home.notifAsk": "Meldingen van nieuwe berichten krijgen, ook als Echo gesloten is? Je ziet alleen ‘Nieuw bericht’, nooit de inhoud.",
   "home.notifEnable": "Aanzetten",
@@ -198,6 +200,8 @@ export default {
   "join.refused": "Deze uitnodiging is al door iemand anders gebruikt. Laat het {name} telefonisch weten: de link is misschien onderschept.",
   "join.rejected": "Het antwoord kwam niet van {name}. Chat geweigerd.",
   "join.waiting": "Wachten op {name}: de chat opent zodra {name} Echo opent. Je kunt deze pagina sluiten en later terugkomen.",
+  "join.waitingApproval": "Wachten tot {name} je verzoek accepteert. Je kunt deze pagina sluiten en later terugkomen.",
+  "join.forget": "Uit de lijst verwijderen",
   "join.writeWhileWaiting": "Schrijf alvast iets",
 
   // --- writing to someone ---------------------------------------------------------------------

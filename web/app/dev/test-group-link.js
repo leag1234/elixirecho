@@ -90,7 +90,9 @@ try {
 
   await alice.setGroupLinkApproval(g.id, true);
   await dave.peekInvite(inv);
+  await until(() => [...dave.peeks.values()][0]?.hello?.g?.ap === 1, "Dave reads that the admin approves each newcomer");
   await dave.acceptInvite(inv);
+  check(dave.joins[0]?.hello?.g?.ap === 1, "Dave's waiting join knows it waits for approval");
   await until(
     () =>
       alice.invites.find((i) => i.groupConvId === g.id && i.shared)?.requests
@@ -123,6 +125,8 @@ try {
     "Erin is told she was declined",
   );
   check(gOf(alice).people.length === 4, "Erin did not become a member");
+  await erin.forgetJoin(erin.joins[0].id);
+  check(erin.joins.length === 0, "Erin can remove the declined request from her list");
 
   const oldInv = inv;
   const newLink = await alice.groupLink(g.id, { reset: true });

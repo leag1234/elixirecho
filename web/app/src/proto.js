@@ -2060,7 +2060,8 @@ export class Client {
     const conv = this.convs.find((c) => c.id === rec.groupConvId);
     if (!conv || !this.isAdmin(conv) || conv.removed || conv.left) return;
     const state = this.loadState(conv);
-    const h = JSON.stringify({ n: this.me.name, a: cleanAvatar(this.me.avatar) || undefined, m: null, g: { name: conv.name } });
+    // ap: the admin approves each newcomer (the joiner's waiting text says so).
+    const h = JSON.stringify({ n: this.me.name, a: cleanAvatar(this.me.avatar) || undefined, m: null, g: { name: conv.name, ...(rec.approve ? { ap: 1 } : {}) }, t: Date.now() });
     const sig = await this.signLabeled(this.cs(rec.suite).impl, state.signaturePrivateKey, "hello", `${rec.helloTag}|${h}`);
     await this.pool.publish(signEvent({ tags: [["h", rec.helloTag]], content: await seal(rec.secret, "hello", { h, spk: b64(getOwnLeafNode(state).signaturePublicKey), sig }) }));
   }
@@ -2082,10 +2083,20 @@ export class Client {
         rec.requests = [];
         rec.approve = approve;
         rec.invite.gl = 1;
+        if (approve) await this.republishGroupHello(rec);
       }
       await this.save();
       await this.resubscribe();
       return encodeInvite(rec.invite);
+    });
+  }
+
+  // A request the group's admin declined: off the list.
+  async forgetJoin(joinId) {
+    return this.enqueue(async () => {
+      this.joins = this.joins.filter((j) => j.id !== joinId);
+      await this.save();
+      await this.resubscribe();
     });
   }
 
@@ -2108,6 +2119,7 @@ export class Client {
       rec.approve = on === true;
       await this.save();
       this.onChange();
+      try { await this.republishGroupHello(rec); } catch (e) { console.warn("group hello", e); } // newcomers learn they wait for approval
       return true;
     });
   }
@@ -2372,9 +2384,13 @@ export class Client {
     const m = raw?.m ? cleanPayload(raw.m, Date.now()) : null;
     const w = raw?.w ? cleanPushTarget(raw.w) : null;
     const k = typeof raw?.k === "string" && raw.k.length < 60000 && !raw?.g ? raw.k : null; // the inviter's KeyPackage (zero wait)
-    const hello = { n: nameStr(raw?.n, 40) || "?", a: cleanAvatar(raw?.a), b: cleanBotInfo(raw?.b), m: m && m.text != null && !m.t ? { id: m.id, text: m.text, ts: m.ts } : null, g: raw?.g ? { name: str(raw.g.name, 60) || this.t("default.group") } : null, w: w?.e ? w : null, k, spk: b64(spk) };
-    if (peek) peek.hello = hello;
-    for (const j of joins) { if (!j.hello) j.hello = hello; this.wakeInviter(j); }
+    const hello = { n: nameStr(raw?.n, 40) || "?", a: cleanAvatar(raw?.a), b: cleanBotInfo(raw?.b), m: m && m.text != null && !m.t ? { id: m.id, text: m.text, ts: m.ts } : null, g: raw?.g ? { name: str(raw.g.name, 60) || this.t("default.group"), ...(raw.g.ap === 1 ? { ap: 1 } : {}) } : null, w: w?.e ? w : null, k, spk: b64(spk) };
+    // A shared group link's hello is published again (at each start, when approval changes): the newest
+    // one wins, by its signed time (t, ms) or else the event's.
+    hello.at = Number.isFinite(raw?.t) ? raw.t : (evt.created_at || 0) * 1000;
+    const newer = (old) => !old || (old.at || 0) <= hello.at;
+    if (peek && newer(peek.hello)) peek.hello = hello;
+    for (const j of joins) { if (newer(j.hello)) j.hello = hello; this.wakeInviter(j); }
   }
 
   // Zero wait, invitee side: the inviter's KeyPackage came in the hello, signed by the key of the link.

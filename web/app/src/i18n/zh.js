@@ -89,6 +89,8 @@ export default {
   "home.groupInvitePreview": "邀请你加入群组“{group}”",
   "home.notOpened": "尚未打开你的链接",
   "home.waitingFor": "需要 {name} 打开 Echo 才能添加你",
+  "home.waitingApproval": "等待 {name} 接受你",
+  "home.declinedBy": "{name} 没有接受你的请求",
   "home.pickOne": "选择一个聊天，或给某人发消息。",
   "home.notifAsk": "即使 Echo 关闭，也接收新消息通知？你只会看到“新消息”，不会看到内容。",
   "home.notifEnable": "开启",
@@ -199,6 +201,8 @@ export default {
   "join.refused": "此邀请已被其他人使用。请打电话告知 {name}：链接可能已被截获。",
   "join.rejected": "回复并非来自 {name}，已拒绝此聊天。",
   "join.waiting": "正在等待 {name}：{name} 打开 Echo 后，聊天就会开始。你可以先关闭此页面，稍后再来。",
+  "join.waitingApproval": "等待 {name} 接受你的请求。你可以关闭此页面，稍后再回来。",
+  "join.forget": "从列表中移除",
   "join.writeWhileWaiting": "等待时先写消息",
 
   // --- writing to someone ---------------------------------------------------------------------
