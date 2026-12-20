@@ -2028,9 +2028,8 @@ export class Client {
       filters.push({ kinds: [KIND, EPH_KIND], "#h": [c.tag, this.ctlTag(c), c.rejoin?.wt].filter(Boolean), since: Math.floor(c.created / 1000) - 3 * 86400 });
     for (const l of this.links)
       filters.push({ kinds: [KIND], "#h": [l.tagIn, l.wtIn], since: Math.floor(l.created / 1000) - 600 });
-    for (const tag of this.peeks.keys())
-      filters.push({ kinds: [KIND], "#h": [tag], since: Math.floor(Date.now() / 1000) - 30 * 86400 });
     this.subscribedTags = new Set(filters.flatMap((f) => f["#h"]));
+    for (const tag of this.peeks.keys()) this.subscribedTags.add(tag);
     // By 20 filters at most per subscription: some relays refuse more (relay.snort.social: "too many
     // filters (max 20)"), which left a device with many conversations without that relay at all.
     this.eose = new Map(); // relay → the subscriptions for which it sent everything it stored
@@ -2042,6 +2041,12 @@ export class Client {
     }
     for (const id of [...this.pool.subs.keys()]) if (/^oc\d*$/.test(id) && !ids.includes(id)) this.pool.unsubscribe(id);
     this.subIds = ids;
+    this.subscribePeeks();
+  }
+
+  subscribePeeks() {
+    if (this.peeks.size) this.pool.subscribe("peek", [{ kinds: [KIND], "#h": [...this.peeks.keys()], since: Math.floor(Date.now() / 1000) - 30 * 86400 }]);
+    else if (this.pool.subs.has("peek")) this.pool.unsubscribe("peek");
   }
 
   // --- Alice: create an invitation, optionally with a first message, optionally into a group -----
@@ -2194,7 +2199,8 @@ export class Client {
     const tag = await helloTagFor(inv);
     if (!this.peeks.has(tag)) {
       this.peeks.set(tag, { secret: b64u.dec(inv.s), fpr: inv.f, suite: inviteSuite(inv), hello: null });
-      await this.resubscribe();
+      this.subscribedTags.add(tag);
+      this.subscribePeeks();
     }
     return this.peeks.get(tag);
   }
@@ -2301,7 +2307,18 @@ export class Client {
   // makes the older messages unreadable after a few more (only the last 4 epochs' keys are kept). So while
   // relays send their history (after a start, or a connection lost for a while), it is set aside, then read
   // in the order it was sent. What is new, and what is never stored, does not wait.
-  receive(evt, { relay, sub } = {}) {
+  async receive(evt, { relay, sub } = {}) {
+    if (sub === "peek") {
+      const tag = Array.isArray(evt.tags) ? evt.tags.find((t) => Array.isArray(t) && t[0] === "h")?.[1] : null;
+      if (this.peeks.has(tag) && !this.joins.some((j) => j.helloTag === tag)) {
+        if (!this.seen.has(evt.id)) {
+          this.seen.add(evt.id);
+          try { await this.onHello(tag, evt); this.onChange(); }
+          catch (e) { console.warn("peek hello", e); }
+        }
+        return;
+      }
+    }
     const asked = this.pool.relays.find((r) => r.url === relay)?.catching.get(sub);
     if (!asked || evt.kind === EPH_KIND || evt.created_at > asked / 1000) return this.enqueue(() => this.onEvent(evt));
     this.backlog ||= [];
