@@ -45,6 +45,8 @@ step "contrast (4 themes)" "ALL CONTRAST CHECKS PASS" python3 tools/tokens.py
 step "sending (slow relay)" "SEND OK" $DENO_NET web/app/dev/test-send.js
 step "network back late" "NETWORK RETRY OK" $DENO_NET web/app/dev/test-network-retry.js
 step "zero wait" "ZERO WAIT OK" $DENO_NET web/app/dev/test-zero-wait.js
+step "group peers" "GROUP PEERS OK" deno run --allow-read web/app/dev/test-group-peers.js
+step "invitation message at once" "PEEK FAST OK" $DENO_NET web/app/dev/test-peek-fast.js
 step "user action before key renewals" "QUEUE PRIORITY OK" $DENO_NET web/app/dev/test-queue-priority.js
 step "strict mode" "STRICT OK" $DENO_NET web/app/dev/test-strict.js
 step "bots" "BOTS OK" bash -c "cd bots && deno run --allow-net --allow-read --allow-write --allow-env --config deno.json test-bots.js"

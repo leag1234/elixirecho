@@ -1,5 +1,6 @@
 // Echo (OpenContact) web client UI. Plain DOM, no framework, no build step.
 import { Client, decodeInvite, encodeInvite, decodeLinkOffer, b64u, DEFAULT_RELAYS, REACTIONS, isDomain, verifyBotOperator, looksOfficial, EPHEMERAL_TTLS, normIban, ibanOk, PAY_MAX_CENTS } from "./proto.js";
+import { groupPeers, matchPeer } from "./peers.js";
 import { openStore } from "./store.js";
 import { prepareFile, MAX_FILE_BYTES, avatarPhoto } from "./media.js";
 import { t, setLang, getLang, detectLang, locale, LANGS, formatLocale, hourCycle, setClock, setRegion, REGIONS } from "./i18n.js";
@@ -1492,7 +1493,7 @@ function renderJoin() {
     } },
       ...fields,
       h("button", { class: "primary", type: "submit" }, isBot ? t("join.startBot") : group ? t("join.joinGroup") : t("join.reply")),
-      h("p", { class: "hint" }, t("join.hint")),
+      h("p", { class: "hint" }, t(inApp ? "join.hintApp" : "join.hint")),
       h("button", { type: "button", class: "link", onclick: () => { forgetUrlInvite(); go({ name: "home" }); } }, t("common.later"))));
   } else if (join.status === "refused") {
     body.push(h("p", { class: "notice" }, t("join.refused", { name: inviter })));
@@ -2928,8 +2929,11 @@ function renderContacts() {
   const echoTels = new Set(directs.map((c) => telTail(c.contact?.tel)).filter(Boolean));
   const echoMails = new Set(directs.map((c) => c.contact?.email?.toLowerCase()).filter(Boolean));
   const onEcho = directs.filter((c) => has(convTitle(c))).sort((a, b) => convTitle(a).localeCompare(convTitle(b), formatLocale()));
+  const allPeers = groupPeers(client.convs, client.invites);
+  const peers = allPeers.filter((p) => has(p.name));
+  const peerOf = (p) => matchPeer(p, allPeers, telTail);
   const invited = client.invites.filter((i) => i.status === "pending" && i.kind !== "group" && has(i.label));
-  const others = book.filter((p) => !p.tels.some((x) => echoTels.has(telTail(x))) && !p.emails.some((x) => echoMails.has(x)))
+  const others = book.filter((p) => !p.tels.some((x) => echoTels.has(telTail(x))) && !p.emails.some((x) => echoMails.has(x)) && !peerOf(p)?.sure)
     .filter((p) => has(p.name) || (q && (p.tels.some((x) => x.includes(q.replace(/[^\d+]/g, "") || "~")) || p.emails.some(has))));
   const MAX = 400;
   const way = contactsWay();
@@ -2979,6 +2983,9 @@ function renderContacts() {
       return row(convTitle(c), null, avatar(convTitle(c), peer?.avatar, { verified: c.verified, bot: !!peer?.bot, hue: hueOf(c) }), () => go({ name: "chat", id: c.id }),
         c.verified ? h("span", { class: "verified-tag", title: t("contacts.verified") }, icon("shield-check")) : null);
     })) : null,
+    peers.length ? h("p", { class: "section-title" }, t("contacts.inGroups", { n: peers.length })) : null,
+    peers.length ? h("ul", { class: "list" }, peers.map((peer) => row(peer.name, t("contacts.inGroup", { group: peer.groups.join(", ") }),
+      avatar(peer.name, peer.avatar), () => privateChat(peer.conv, peer.person)))) : null,
     invited.length ? h("p", { class: "section-title" }, t("contacts.invited", { n: invited.length })) : null,
     invited.length ? h("ul", { class: "list" }, invited.map((i) => row(i.label || t("default.invitation"), i.dm ? t("dm.waiting", { group: i.dm.group }) : t(i.linkSent === false ? "pending.notSentTitle" : "home.notOpened"), avatar(i.label, null, { pending: true }), () => go({ name: "pending", id: i.id })))) : null,
     others.length ? h("p", { class: "section-title" }, t("contacts.notYet", { n: others.length })) : null,
@@ -2994,8 +3001,12 @@ function renderContacts() {
 function renderPerson() {
   const p = view.p;
   if (!p) return go({ name: "contacts" });
+  const match = matchPeer(p, groupPeers(client.convs, client.invites), telTail);
   return [
     h("header", { class: "bar" }, back({ name: "contacts", q: view.q }), h("h1", {}, p.name)),
+    match ? h("section", { class: "card person" },
+      h("p", {}, t("contacts.peerCard", { name: match.peer.name, group: match.peer.groups[0] })),
+      h("button", { class: "primary big", onclick: () => privateChat(match.peer.conv, match.peer.person) }, t("contacts.peerWrite", { name: match.peer.name }))) : null,
     h("section", { class: "card person" },
       avatar(p.name, null, { big: true }),
       h("p", { class: "row-title" }, p.name),
@@ -3013,6 +3024,7 @@ function renderPerson() {
 // stays in Echo). view.from: where "back" goes.
 function renderWrite() {
   const known = view.p || null;
+  const match = known && Array.isArray(known.tels) && Array.isArray(known.emails) ? matchPeer(known, groupPeers(client.convs, client.invites), telTail) : null;
   const pre = view.prefill;
   if (pre) delete view.prefill;
   const choose = (id, list) => (list.length > 1 ? h("select", { id }, list.map((x) => h("option", { value: x }, x))) : null);
@@ -3102,6 +3114,9 @@ function renderWrite() {
       known
         ? h("span", { class: "title-button static" }, avatar(known.name, null, { small: true }), h("span", { class: "tb-text" }, h("span", { class: "title" }, known.name)))
         : h("h1", {}, t("compose.title"))),
+    match ? h("section", { class: "card" },
+      h("p", {}, t("contacts.peerCard", { name: match.peer.name, group: match.peer.groups[0] })),
+      h("button", { class: "primary big", onclick: () => privateChat(match.peer.conv, match.peer.person) }, t("contacts.peerWrite", { name: match.peer.name }))) : null,
     h("section", { class: "card write" },
       pick,
       known ? null : [h("label", { for: "wname" }, t("compose.toWhom")), name,
