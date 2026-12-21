@@ -160,6 +160,7 @@ Limits are written down as plainly as the protections: [what Echo does not prote
 | [docs/architecture.md](docs/architecture.md) | Architecture: every machine a client talks to, what passes through it, what it sees |
 | [docs/technical.md](docs/technical.md) | Technical reference: architecture, protocol, formats, storage, code integrity, every cryptographic algorithm |
 | [docs/security.md](docs/security.md) | Security: threat model, protections, formal proofs, tests, risks and limitations |
+| [docs/privacy.md](docs/privacy.md) | Personal data: what is processed, where each server is (EU or not), how long it stays, how to take it with you or erase it |
 | [docs/bots.md](docs/bots.md) | Tutorial: your first bot, three examples, JavaScript bot kit and HTTP bridge |
 | [docs/roadmap.md](docs/roadmap.md) | What comes next: strict privacy mode (Tor, ephemeral messages, post-quantum signatures), audio and video calls |
 | [SECURITY.md](SECURITY.md) | Reporting a vulnerability |
