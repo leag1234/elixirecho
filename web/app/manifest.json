@@ -2,7 +2,7 @@
 "files": {
 "app.css": "aWtUIneUlS0rt7KY549N7F4GLGUzO05Z9vWJghwwqpI=",
 "app.webmanifest": "kG5/OVUU0OQnXEptMxX8j6xbzDB8Zrrx2nRJuq6KxE4=",
-"boot.js": "bGJgsNGq+Av36opER1kjqeT8ZXUslBn9rwOljWz9DmA=",
+"boot.js": "D57xoMTUI6D6EYoZWqNznMBFM/toxhW6yn7tkrxYkX0=",
 "favicon.ico": "wXX2lBcHtOLYSEXdO+31oXrdZF8Z62aXCLSyoB6Vors=",
 "fonts/OFL.txt": "7iPmyEAAEmaS4RL/BntFZHBJM0n5k86qi003Zt1vrV0=",
 "fonts/figtree-latin.woff2": "S6fT0JZpWBj+Boa+Tx6CxrBRNOGKIiYDNhMDNQJ0Yt0=",
@@ -303,5 +303,5 @@
 "vendor/ts-mls/src/welcome.js": "R7vOJQBlwkaVqE1Hf4TsICgV0ZVOiwZy0DT1xyex27U=",
 "vendor/ts-mls/src/wireformat.js": "7y2AYYw0E8Iic+BdUuX3AHwbXwWU+GUHydVkHis67I0="
 },
-"seq": 1797757375
+"seq": 1797840455
 }

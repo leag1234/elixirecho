@@ -28,6 +28,8 @@ const TEXTS = {
     startError: "Startup error: {error}",
     anotherApp: "another app",
     openButton: "Open in my browser",
+    oldTitle: "This browser is too old for Echo",
+    oldWhy: "Echo needs a recent browser: Firefox 108, Chrome 96, Safari 16.4 or newer. Update this browser, or copy the link and open it in another one.",
   },
   fr: {
     checking: "Vérification du code…",
@@ -50,6 +52,8 @@ const TEXTS = {
     startError: "Erreur au démarrage : {error}",
     anotherApp: "une autre application",
     openButton: "Ouvrir dans mon navigateur",
+    oldTitle: "Ce navigateur est trop ancien pour Echo",
+    oldWhy: "Echo a besoin d’un navigateur récent : Firefox 108, Chrome 96, Safari 16.4 ou plus récent. Mettez ce navigateur à jour, ou copiez le lien et ouvrez-le dans un autre.",
   },
   de: {
     checking: "Code wird überprüft …",
@@ -72,6 +76,8 @@ const TEXTS = {
     startError: "Fehler beim Start: {error}",
     anotherApp: "einer anderen App",
     openButton: "In meinem Browser öffnen",
+    oldTitle: "Dieser Browser ist zu alt für Echo",
+    oldWhy: "Echo braucht einen aktuellen Browser: Firefox 108, Chrome 96, Safari 16.4 oder neuer. Aktualisieren Sie diesen Browser oder kopieren Sie den Link und öffnen Sie ihn in einem anderen.",
   },
   nl: {
     checking: "Code controleren…",
@@ -94,6 +100,8 @@ const TEXTS = {
     startError: "Fout bij het starten: {error}",
     anotherApp: "een andere app",
     openButton: "Openen in mijn browser",
+    oldTitle: "Deze browser is te oud voor Echo",
+    oldWhy: "Echo heeft een recente browser nodig: Firefox 108, Chrome 96, Safari 16.4 of nieuwer. Werk deze browser bij, of kopieer de link en open hem in een andere.",
   },
   es: {
     checking: "Verificando el código…",
@@ -116,6 +124,8 @@ const TEXTS = {
     startError: "Error al iniciar: {error}",
     anotherApp: "otra aplicación",
     openButton: "Abrir en mi navegador",
+    oldTitle: "Este navegador es demasiado antiguo para Echo",
+    oldWhy: "Echo necesita un navegador reciente: Firefox 108, Chrome 96, Safari 16.4 o posterior. Actualiza este navegador, o copia el enlace y ábrelo en otro.",
   },
   it: {
     checking: "Verifica del codice…",
@@ -138,6 +148,8 @@ const TEXTS = {
     startError: "Errore all'avvio: {error}",
     anotherApp: "un'altra app",
     openButton: "Apri nel mio browser",
+    oldTitle: "Questo browser è troppo vecchio per Echo",
+    oldWhy: "Echo ha bisogno di un browser recente: Firefox 108, Chrome 96, Safari 16.4 o successivo. Aggiorna questo browser, oppure copia il link e aprilo in un altro.",
   },
   zh: {
     checking: "正在验证代码…",
@@ -160,6 +172,8 @@ const TEXTS = {
     startError: "启动出错：{error}",
     anotherApp: "其他应用",
     openButton: "在我的浏览器中打开",
+    oldTitle: "此浏览器版本过旧，无法运行 Echo",
+    oldWhy: "Echo 需要较新的浏览器：Firefox 108、Chrome 96、Safari 16.4 或更高版本。请更新此浏览器，或复制链接在其他浏览器中打开。",
   },
 };
 const lang = (() => {
@@ -307,7 +321,18 @@ async function bootAndroid() {
   await import("./src/main.js");
 }
 
+// Import maps (Firefox 108, Chrome 89, Safari 16.4) load the app's libraries: without them the app
+// cannot start. HTMLScriptElement.supports (Firefox 94, Chrome 96, Safari 16) tells, and the app
+// already needs Chrome 93 (Object.hasOwn), so a browser that cannot answer is too old as well.
+function tooOld() {
+  return !(window.HTMLScriptElement && HTMLScriptElement.supports && HTMLScriptElement.supports("importmap"));
+}
+
 async function boot() {
+  if (tooOld()) {
+    say(`<main><section class="card"><h1>${T("oldTitle")}</h1><p>${T("oldWhy")}</p></section></main>`);
+    return;
+  }
   if (window.EchoAndroid) return bootAndroid();
   if (!("serviceWorker" in navigator)) return unverified("no service worker");
   try {
