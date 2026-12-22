@@ -31,6 +31,8 @@ import { ed25519 } from "@noble/curves/ed25519.js";
 import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import { Pool, signEvent, KIND, EPH_KIND } from "./nostr.js";
 import { MeshRelay } from "./mesh.js";
+// A relay on the internet took it (not only the Bluetooth relay of offline mode).
+const netOk = (acks) => (acks || []).some((a) => a.ok && !String(a.relay || "").startsWith("mesh:"));
 import { POST_KINDS, cleanPostPayload, cleanArchivedPosts, postMethods } from "./posts.js";
 import { encryptAndUpload, downloadAndDecrypt, BLOSSOM_SERVERS, MAX_FILE_BYTES } from "./media.js";
 import { cleanPushTarget, sendWake } from "./push.js";
@@ -973,7 +975,7 @@ export class Client {
   }
   async publishKept(conv, evt) {
     const res = await this.pool.publish(evt);
-    if (res.some((r) => r.ok)) {
+    if (netOk(res)) { // the Bluetooth relay alone does not count: it must reach the internet relays too
       conv.kept = (conv.kept || []).filter((o) => o.evt.id !== evt.id);
       await this.save();
       return true;
@@ -3584,6 +3586,9 @@ export class Client {
     const done = this.pool.publishAny(evt).then((acks) => this.enqueue(async () => {
       local.status = acks.some((a) => a.ok) ? "sent" : "failed";
       local.sentMs = Date.now() - m.ts;
+      // Only nearby phones took it (offline mode, no internet): sent again to the relays once the network
+      // is back (resendKept), or someone far away would never get it.
+      if (!strict && local.status === "sent" && !netOk(acks)) this.keep(conv, evt);
       await this.save();
       if (local.status === "sent" && !strict) this.wakeOthers(conv);
       // Nothing is stored: without a delivery receipt soon, the other device was not online.

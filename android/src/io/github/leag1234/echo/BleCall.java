@@ -125,6 +125,10 @@ public class BleCall {
                 psm = server.getPsm();
                 Log.i(TAG, "listening, PSM " + psm + ", coded " + coded);
                 accept();
+                // Advertise from the first ring: the callee connects as soon as it answers, without waiting
+                // for its answer to cross the mesh (tens of seconds on a busy mesh). The voice link up is
+                // the answer, for the caller.
+                advertise();
             } catch (Exception e) {
                 Log.e(TAG, "listen failed: " + e);
                 stop();
@@ -140,7 +144,7 @@ public class BleCall {
     /** The callee answered: the listener starts advertising its token and PSM. */
     @SuppressLint("MissingPermission")
     void link() {
-        if (!active.get() || !listener) return;
+        if (!active.get() || !listener || advertiser != null) return; // already advertising since start()
         advertise();
     }
 

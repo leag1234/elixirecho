@@ -83,7 +83,7 @@ const meshOn = () => window.EchoMesh?.enabled?.() === true;
 
 // A relay other than the local mesh relay means this phone has an internet path for WebRTC.
 export function callPath(client, conv) {
-  const online = client.pool?.relays?.some((r) => r.state === "open" && r.url !== "mesh://local");
+  const online = !window.echoNetDown && client.pool?.relays?.some((r) => r.state === "open" && r.url !== "mesh://local");
   if (online) return "webrtc";
   if (conv.kind === "group") return "offlineGroup";
   return meshOn() ? "ble" : "needNetwork";
@@ -264,7 +264,10 @@ export class Calls {
     const c = this.call;
     if (!c?.via || c.via !== "ble") return;
     if (type === "connected") {
+      // The callee connected over Bluetooth: it answered (its answer may still be crossing the mesh).
+      c.answered = true;
       clearTimeout(c.bleTimer);
+      this.stopRing();
       c.status = "connected";
       c.connected = Date.now();
       this.onChange();
@@ -385,6 +388,7 @@ export class Calls {
       if (mine) { if (c.dir === "in" && c.status === "incoming") this.end("elsewhere"); return; } // answered on another of our devices
       if (c.dir !== "out" || c.answered) return; // first answer wins (the callee may have several devices)
       c.answered = true;
+      if (c.via === "ble" && c.status === "connected") return; // the voice link came first: already answered
       c.status = "connecting";
       this.stopRing();
       this.onChange();

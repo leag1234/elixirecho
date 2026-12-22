@@ -186,6 +186,19 @@ export class Pool {
   start() { this.relays.forEach((r) => r.connect()); }
 
   wake() { this.relays.forEach((r) => r.wake()); }
+  // The system says the network is gone: drop the internet relays' sockets now (a dead socket can look open
+  // for a minute) and let them retry, quietly, until it is back (wake). The Bluetooth relay stays.
+  offline() {
+    for (const r of this.relays) {
+      if (r.state === "closed" || r.url.startsWith("mesh:")) continue;
+      clearTimeout(r.connectTimer);
+      if (r.ws) { r.ws.onopen = r.ws.onmessage = r.ws.onerror = r.ws.onclose = null; try { r.ws.close(); } catch {} r.ws = null; }
+      r.catching.clear();
+      r.lastError = "offline";
+      r.retry();
+    }
+    this.status();
+  }
 
   status() {
     this.onStatus?.(this.relays.map((r) => ({ url: r.url, state: r.state, error: r.lastError })));

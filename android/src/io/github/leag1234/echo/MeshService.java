@@ -57,7 +57,13 @@ public class MeshService extends Service {
     private static final UUID IDS_UUID = UUID.fromString("6f5d3d21-8b1d-4f6b-9c3f-2b0f5a7d9e41");
     private static final UUID INBOX_UUID = UUID.fromString("6f5d3d22-8b1d-4f6b-9c3f-2b0f5a7d9e41");
     private static final int IDS_PREFIXES = 63;
-    private static final int MAX_SYNC_EVENTS = 40;
+    private static final int MAX_SYNC_EVENTS = 16; // chunks per sync (~8 KB): short syncs, so a new call signal never waits long
+    // What each peer (by its current random id) already got from us: not sent again. A peer only lists its 63
+    // newest event ids, so without this the same older events crossed again at every sync (seen: 20 KB, 10 s each).
+    private final Map<String, java.util.Set<String>> deliveredTo = new HashMap<>();
+    private final Map<String, Long> deliveredAt = new HashMap<>();
+    private volatile String syncPeer;
+    private final List<String> outboxIds = new ArrayList<>();
     private static final long SYNC_NEW_MS = 2_000;
     private static final long SYNC_AGAIN_MS = 20_000;
     private static final long SYNC_TIMEOUT_MS = 15_000;
@@ -407,6 +413,10 @@ public class MeshService extends Service {
         StringBuilder peer = new StringBuilder();
         for (int i = 0; i < 4; i++) peer.append(String.format("%02x", ids[i]));
         if (MeshControl.ignored(this).contains(peer.toString())) { Log.i(TAG, "peer ignored " + peer); return false; }
+        syncPeer = peer.toString();
+        outboxIds.clear();
+        java.util.Set<String> delivered;
+        synchronized (deliveredTo) { delivered = new HashSet<>(deliveredTo.getOrDefault(syncPeer, new HashSet<>())); }
         HashSet<String> prefixes = new HashSet<>();
         for (int i = 4; i + 8 <= ids.length; i += 8) {
             StringBuilder prefix = new StringBuilder();
@@ -418,7 +428,8 @@ public class MeshService extends Service {
             try {
                 org.json.JSONObject evt = new org.json.JSONObject(json);
                 String id = evt.getString("id");
-                if (prefixes.contains(id.substring(0, 16))) continue;
+                if (prefixes.contains(id.substring(0, 16)) || delivered.contains(id)) continue;
+                outboxIds.add(id);
                 byte[] event = json.getBytes(StandardCharsets.UTF_8);
                 ByteArrayOutputStream frame = new ByteArrayOutputStream();
                 frame.write((event.length >>> 24) & 255);
@@ -463,7 +474,16 @@ public class MeshService extends Service {
         BluetoothGatt g = gatt;
         gatt = null;
         try { if (g != null) { g.disconnect(); g.close(); } } catch (Exception e) { Log.e(TAG, "GATT close failed: " + e); }
-        if (syncSucceeded) lastSync = System.currentTimeMillis();
+        if (syncSucceeded) {
+            lastSync = System.currentTimeMillis();
+            String p = syncPeer;
+            if (p != null && !outboxIds.isEmpty()) synchronized (deliveredTo) {
+                deliveredTo.computeIfAbsent(p, k -> new HashSet<>()).addAll(outboxIds);
+                deliveredAt.put(p, lastSync);
+                // Ids renew every 15 minutes: forget peers not synced for an hour.
+                deliveredAt.entrySet().removeIf(e -> { boolean old = lastSync - e.getValue() > 3_600_000L; if (old) deliveredTo.remove(e.getKey()); return old; });
+            }
+        }
         // Failed or not (peer gone, ignored, refused): what this peer lacks is tried again with the next new
         // event or the periodic sync, never every 2 s in a loop.
         syncedGeneration.put(peerAddress, store.generation());

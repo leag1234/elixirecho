@@ -1299,6 +1299,19 @@ function messageList(items, opts = {}) {
   const follow = () => { if (pinned) list.scrollTop = list.scrollHeight; };
   list.addEventListener("load", follow, true);
   list.addEventListener("loadedmetadata", follow, true);
+  // The keyboard opening (and the message field growing) shortens the list: keep its bottom edge where it
+  // was, so the latest lines stay in view instead of going behind the keyboard; same when it closes.
+  let gap = 0, lastH = 0;
+  list.addEventListener("scroll", () => { gap = list.scrollHeight - list.scrollTop - list.clientHeight; }, { passive: true });
+  if (window.ResizeObserver) {
+    const ro = new ResizeObserver(() => {
+      if (!list.isConnected) { if (lastH) ro.disconnect(); return; }
+      const height = list.clientHeight;
+      if (lastH && height !== lastH) list.scrollTop = list.scrollHeight - height - (pinned ? 0 : gap);
+      lastH = height;
+    });
+    ro.observe(list);
+  }
   return list;
 }
 
@@ -2870,7 +2883,7 @@ function wake() {
   setTimeout(() => document.getElementById("netbar")?.replaceWith(renderFooter()), OFFLINE_AFTER_MS + 500); // the banner, if still offline
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) wake(); });
-window.addEventListener("online", wake);
+window.addEventListener("online", () => { if (window.echoNetDown) window.echoNetChanged(true); else wake(); });
 window.echoResumed = () => {
   wake();
   backInEcho(true); // the Android app comes back to the front: it was in the background meanwhile
@@ -3354,6 +3367,7 @@ function renderHandoff() {
 // what needs a network (files and voice messages: file servers; video and group calls: WebRTC) is greyed out.
 function meshOnly() {
   if (!window.EchoMesh?.enabled?.()) return false;
+  if (window.echoNetDown) return true; // the system said so: at once
   if (relayStatus.some((r) => r.state === "open" && r.url !== "mesh://local")) return false;
   return Date.now() - Math.max(startedAt, wokeAt) > OFFLINE_AFTER_MS;
 }
@@ -3365,7 +3379,20 @@ function checkMeshOnly() {
   document.getElementById("netbar")?.replaceWith(renderFooter());
   render(); // grey out, or back
 }
-setInterval(checkMeshOnly, 5000);
+setInterval(checkMeshOnly, 2000);
+// Network gone or back, as the system sees it (Android app: MainActivity's network callback; browsers:
+// offline/online events). Gone: the relays' sockets are dropped at once, offline mode takes over; back:
+// they reconnect now, and what only nearby phones took goes to the relays (client.wake, resendKept).
+window.echoNetChanged = (up) => {
+  const down = !up;
+  if (down === !!window.echoNetDown) return;
+  window.echoNetDown = down;
+  if (down) client?.pool?.offline?.(); else wake();
+  checkMeshOnly();
+  document.getElementById("netbar")?.replaceWith(renderFooter());
+};
+window.addEventListener("offline", () => window.echoNetChanged(false));
+if (navigator.onLine === false) window.echoNetDown = true; // started offline (the app keeps navigator.onLine right)
 
 function renderFooter() {
   const open = relayStatus.filter((r) => r.state === "open").length;

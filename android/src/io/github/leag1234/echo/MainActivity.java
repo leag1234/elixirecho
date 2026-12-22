@@ -116,6 +116,7 @@ public class MainActivity extends Activity {
         String first = START + fragmentOf(getIntent());
         alive = true;
         CheckJob.schedule(this);
+        watchNetwork();
         if (MeshService.shouldRun(this)) startForegroundService(new Intent(this, MeshService.class));
         if (BgPage.running) BgPage.stopNow(() -> loadFirst(first));
         else loadFirst(first);
@@ -171,6 +172,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         alive = false;
+        if (netCallback != null) { try { getSystemService(android.net.ConnectivityManager.class).unregisterNetworkCallback(netCallback); } catch (Exception ignored) { } netCallback = null; }
         if (current == this) current = null;
         super.onDestroy();
     }
@@ -289,6 +291,33 @@ public class MainActivity extends Activity {
             if (callSpeaker) setSpeaker(false);
         }
         updateProximity();
+    }
+
+    // The network as the system sees it, told to the page at once (window.echoNetChanged): without this the
+    // page only learns it is offline when its relay sockets time out, a minute later, and offline mode is
+    // slow to take over. Also keeps navigator.onLine right (setNetworkAvailable).
+    private android.net.ConnectivityManager.NetworkCallback netCallback;
+    private Boolean netUp;
+    private void watchNetwork() {
+        android.net.ConnectivityManager cm = getSystemService(android.net.ConnectivityManager.class);
+        netCallback = new android.net.ConnectivityManager.NetworkCallback() {
+            @Override public void onCapabilitiesChanged(android.net.Network n, android.net.NetworkCapabilities caps) {
+                tellNetwork(caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET));
+            }
+            @Override public void onLost(android.net.Network n) { tellNetwork(false); }
+        };
+        try {
+            cm.registerDefaultNetworkCallback(netCallback);
+            if (cm.getActiveNetwork() == null) tellNetwork(false);
+        } catch (RuntimeException e) { Log.w("Echo", "network callback: " + e); netCallback = null; }
+    }
+    private void tellNetwork(boolean up) {
+        runOnUiThread(() -> {
+            if (netUp != null && netUp == up) return;
+            netUp = up;
+            web.setNetworkAvailable(up);
+            if (loaded) web.evaluateJavascript("window.echoNetChanged && window.echoNetChanged(" + up + ")", null);
+        });
     }
 
     /** Voice call at the ear: the proximity sensor turns the screen off, so the cheek touches nothing. */
