@@ -39,7 +39,11 @@ if [ "$MODE" != "release" ]; then
 XML
   "$BT/aapt2" compile "$OUT/res-debug/xml/net_debug.xml" -o "$OUT/"
   DEBUG_RES=("$OUT/xml_net_debug.xml.flat")
-  sed 's|<application|<application android:networkSecurityConfig="@xml/net_debug"|' android/AndroidManifest.xml > "$OUT/AndroidManifest.xml"
+  # And the offline mode's test switch (MeshControl: adb broadcasts, only adb/shell hold DUMP): never in a release.
+  sed -e 's|<application|<application android:networkSecurityConfig="@xml/net_debug"|' \
+      -e 's|^\( *\)<service android:name=".CallService"|\1<receiver android:name=".MeshControl" android:exported="true" android:permission="android.permission.DUMP"><intent-filter><action android:name="io.github.leag1234.echo.MESH" /></intent-filter></receiver>&|' \
+      android/AndroidManifest.xml > "$OUT/AndroidManifest.xml"
+  grep -q '".MeshControl"' "$OUT/AndroidManifest.xml" || { echo "debug manifest: MeshControl not added"; exit 1; }
   MANIFEST="$OUT/AndroidManifest.xml"
 fi
 RENAME=()

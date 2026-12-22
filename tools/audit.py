@@ -178,7 +178,11 @@ EXPECTED_PERMS = {"INTERNET", "READ_CONTACTS", "CAMERA", "RECORD_AUDIO", "MODIFY
                   "ACCESS_FINE_LOCATION", "VIBRATE", "POST_NOTIFICATIONS", "REQUEST_INSTALL_PACKAGES",
                   "UPDATE_PACKAGES_WITHOUT_USER_ACTION", "USE_FULL_SCREEN_INTENT", "FOREGROUND_SERVICE",
                   "FOREGROUND_SERVICE_MICROPHONE", "FOREGROUND_SERVICE_CAMERA",
-                  "ACCESS_NETWORK_STATE", "RECEIVE_BOOT_COMPLETED"}  # the last two: the periodic check (CheckJob) waits for a network and survives a reboot
+                  "ACCESS_NETWORK_STATE", "RECEIVE_BOOT_COMPLETED",  # the periodic check (CheckJob) waits for a network and survives a reboot
+                  # Offline mode (experimental, off by default): asked only when the user turns it on.
+                  # BLUETOOTH and BLUETOOTH_ADMIN are capped at Android 11 (maxSdkVersion 30): unused on Android 14+.
+                  "BLUETOOTH_SCAN", "BLUETOOTH_ADVERTISE", "BLUETOOTH_CONNECT", "BLUETOOTH", "BLUETOOTH_ADMIN",
+                  "FOREGROUND_SERVICE_CONNECTED_DEVICE"}
 EXPECTED_EXPORTED = {".MainActivity", ".PushReceiver", ".RaiseService"}  # launcher and Echo links; UnifiedPush
 perms = set(re.findall(r'uses-permission android:name="android\.permission\.([A-Z_]+)"', man))
 for x in sorted(perms - EXPECTED_PERMS): fail("android", f"new permission {x} (add it to EXPECTED_PERMS once reviewed)")
