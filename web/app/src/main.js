@@ -3385,6 +3385,7 @@ function viewHue() {
 function render() {
   // Leaving the conversation gives up an edit in progress (the message stays as it was).
   if (ui.editing && !(view.name === "chat" && view.id === ui.editing.convId)) ui.editing = null;
+  armMeshStatus();
   // Keep what is being typed across re-renders triggered by incoming events (same screen only).
   const active = document.activeElement?.id;
   let caret = null;
@@ -3509,6 +3510,7 @@ function renderSecurity() {
     prefsCard(),
     ringtoneCard(),
     torCard(),
+    meshCard(),
     h("section", { class: "card" },
       h("p", { class: "section-title" }, t("settings.dataTitle")),
       h("p", {}, store.mode === "passcode"
@@ -4021,6 +4023,60 @@ function torCard() {
       else location.reload();
     } }, on ? t("tor.turnOff") : t("tor.turnOn")));
 }
+let meshStatusTimer = null;
+let meshAsked = false;
+function armMeshStatus() {
+  const wanted = view.name === "security" && !!window.EchoMesh;
+  if (wanted && meshStatusTimer == null) {
+    meshStatusTimer = setInterval(() => {
+      if (view.name === "security") render();
+      else armMeshStatus();
+    }, 5000);
+  } else if (!wanted && meshStatusTimer != null) {
+    clearInterval(meshStatusTimer);
+    meshStatusTimer = null;
+  }
+}
+
+function meshCard() {
+  if (!window.EchoMesh) return null;
+  const on = window.EchoMesh.enabled();
+  let status = null;
+  try { status = JSON.parse(window.EchoMesh.status()); } catch {}
+  const box = h("input", { type: "checkbox", id: "mesh-switch", role: "switch", class: "switch", checked: on,
+    disabled: client.tor ? true : null,
+    onchange: () => {
+      const wanted = box.checked;
+      box.checked = window.EchoMesh.enabled();
+      if (!wanted) { window.EchoMesh.setEnabled(false); return; }
+      if (!window.EchoMesh.bluetoothOn()) {
+        notices = [...notices, t("mesh.btOff")].slice(-4);
+        window.EchoMesh.openBluetoothSettings();
+        render();
+        return;
+      }
+      meshAsked = true;
+      window.EchoMesh.setEnabled(true);
+    } });
+  return h("section", { class: "card" },
+    h("p", { class: "section-title" }, icon("wifi-off", "inline"), t("mesh.title")),
+    h("p", {}, t("mesh.hint")),
+    client.tor ? h("p", { class: "hint" }, t("mesh.notWithTor")) : null,
+    h("label", { for: "mesh-switch" }, h("span", {}, t("mesh.title")), box),
+    on && status ? h("p", { class: "hint" },
+      t("mesh.status", { peers: status.peers, carried: status.carried }),
+      status.lastSync ? h("br") : null,
+      status.lastSync ? t("mesh.lastSync", { time: new Date(status.lastSync).toLocaleTimeString(formatLocale()) }) : null) : null);
+}
+
+globalThis.echoMeshChanged = () => {
+  const on = window.EchoMesh?.enabled?.() === true;
+  client?.setMesh(on);
+  if (meshAsked && !on) notices = [...notices, t("mesh.denied")].slice(-4);
+  meshAsked = false;
+  render();
+};
+
 // The Android app keeps its own copy of the choice (it must start Tor before the page loads): in step.
 function syncAppTor() {
   if (!inApp || !window.EchoTor || !client) return;

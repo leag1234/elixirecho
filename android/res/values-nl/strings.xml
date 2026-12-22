@@ -14,4 +14,6 @@
     <string name="updated_title">Echo is bijgewerkt</string>
     <string name="updated_text">Tik om weer te openen</string>
     <string name="channel_updates">Updates</string>
+    <string name="mesh_on">Offlinemodus van Echo staat aan</string>
+    <string name="channel_mesh">Offlinemodus</string>
 </resources>

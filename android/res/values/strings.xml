@@ -16,4 +16,6 @@
     <string name="updated_title">Echo is up to date</string>
     <string name="updated_text">Tap to reopen</string>
     <string name="channel_updates">Updates</string>
+    <string name="mesh_on">Echo offline mode is on</string>
+    <string name="channel_mesh">Offline mode</string>
 </resources>

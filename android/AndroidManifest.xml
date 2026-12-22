@@ -24,6 +24,12 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-feature android:name="android.hardware.location" android:required="false" />
@@ -89,8 +95,12 @@
         <receiver android:name=".UpdateReceiver" android:exported="false">
             <intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter>
         </receiver>
+        <receiver android:name=".MeshControl" android:exported="true" android:permission="android.permission.DUMP">
+            <intent-filter><action android:name="io.github.leag1234.echo.MESH" /></intent-filter>
+        </receiver>
         <service android:name=".CallService" android:exported="false" android:foregroundServiceType="microphone|camera" />
         <service android:name=".CheckJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
+        <service android:name=".MeshService" android:exported="false" android:foregroundServiceType="connectedDevice" />
         <!-- Tor inside the app (tor-android, android/libs): only Echo binds to it. -->
         <service android:name="org.torproject.jni.TorService" android:exported="false" />
         <service android:name=".RaiseService" android:exported="true">

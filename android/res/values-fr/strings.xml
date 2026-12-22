@@ -14,4 +14,6 @@
     <string name="updated_title">Echo est à jour</string>
     <string name="updated_text">Toucher pour rouvrir</string>
     <string name="channel_updates">Mises à jour</string>
+    <string name="mesh_on">Mode hors ligne d\'Echo activé</string>
+    <string name="channel_mesh">Mode hors ligne</string>
 </resources>

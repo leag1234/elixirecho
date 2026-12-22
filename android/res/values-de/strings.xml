@@ -14,4 +14,6 @@
     <string name="updated_title">Echo ist aktuell</string>
     <string name="updated_text">Zum Öffnen tippen</string>
     <string name="channel_updates">Updates</string>
+    <string name="mesh_on">Echo-Offlinemodus ist an</string>
+    <string name="channel_mesh">Offlinemodus</string>
 </resources>

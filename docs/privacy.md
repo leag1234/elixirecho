@@ -78,6 +78,17 @@ The wake-up is empty and encrypted; the push service only learns that this devic
 Depending on the device: Google (Android with Google services, Chrome), Apple (Safari, iPhone), Mozilla
 (Firefox), Microsoft (Edge), or a UnifiedPush distributor (ntfy.sh, or push.murena.com on /e/OS).
 
+### Offline mode (Bluetooth, experimental, off by default)
+
+Only if you turn it on in the Android app, Echo phones exchange the same encrypted events over
+Bluetooth when the network is unavailable. What leaves your phone is the Echo event already encrypted
+for the relays, plus a random id that is renewed every 15 minutes while the mode is running. A nearby
+Echo phone can see that this phone runs Echo, the time and size of the encrypted traffic and, as a
+relay does, each event's conversation tag; it cannot read or alter the events.
+
+An Echo phone carrying traffic for others stores their encrypted events for 24 hours, at most 20 MB.
+It cannot read them. Those copies are deleted when the owner turns offline mode off.
+
 ### Sending the first link
 
 The first message of a conversation leaves as a link in an SMS, an email or another messenger that **you**

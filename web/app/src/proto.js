@@ -30,6 +30,7 @@ import { sha256 as sha256sync } from "@noble/hashes/sha2.js";
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import { Pool, signEvent, KIND, EPH_KIND } from "./nostr.js";
+import { MeshRelay } from "./mesh.js";
 import { POST_KINDS, cleanPostPayload, cleanArchivedPosts, postMethods } from "./posts.js";
 import { encryptAndUpload, downloadAndDecrypt, BLOSSOM_SERVERS, MAX_FILE_BYTES } from "./media.js";
 import { cleanPushTarget, sendWake } from "./push.js";
@@ -657,9 +658,31 @@ export class Client {
     this.peeks = new Map(); // helloTag -> { secret, hello } for invitations being looked at
     this.updateIntervalMs = 24 * 3600 * 1000; // key refresh period per conversation
     this.flushTimers = {}; // conv id -> timer of the creator's next batched commit
+    this.meshRelay = null;
   }
 
   // Translator hook: (key, params) => text. Set by the app (client.t = t).
+  // The Android switch can turn the local relay on and off while the page is running.
+  setMesh(on) {
+    if (!this.pool) return;
+    const wanted = on && !this.tor && !!globalThis.EchoMesh;
+    if (wanted && !this.meshRelay) {
+      this.meshRelay = new MeshRelay(this.pool);
+      this.pool.relays.push(this.meshRelay);
+      this.meshRelay.connect();
+      globalThis.echoMeshEvent = (json) => {
+        try { this.meshRelay.incoming(JSON.parse(json)); } catch {}
+      };
+      this.resubscribe();
+    } else if (!wanted && this.meshRelay) {
+      this.meshRelay.state = "closed";
+      this.pool.relays.splice(this.pool.relays.indexOf(this.meshRelay), 1);
+      this.meshRelay = null;
+      globalThis.echoMeshEvent = null;
+      this.resubscribe();
+    }
+  }
+
   get t() { return tr; }
   set t(fn) { tr = fn; }
 
@@ -728,6 +751,7 @@ export class Client {
       onStatus: (s) => this.onRelayStatus?.(s),
       onEose: (sub, url) => { if (/^oc\d*$/.test(sub)) { const m = (this.eose ||= new Map()); if (!m.has(url)) m.set(url, new Set()); m.get(url).add(sub); } },
     });
+    this.setMesh(!!globalThis.EchoMesh?.enabled?.());
     // Nothing goes out for a conversation of the other network (see onNet): a relay must never see the
     // same connection use a conversation started in Tor mode and one started outside it.
     for (const fn of ["publish", "publishAny"]) {

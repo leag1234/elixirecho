@@ -53,6 +53,7 @@ public class BgPage {
             s.setSupportMultipleWindows(false);
             s.setGeolocationEnabled(false);
             page.addJavascriptInterface(new Bridge(c.getApplicationContext()), "EchoAndroid");
+            page.addJavascriptInterface(new MeshBridge(c.getApplicationContext()), "EchoMesh");
             page.setWebViewClient(new EchoWebViewClient(c.getApplicationContext(), null));
             page.loadUrl(MainActivity.START + "#bg");
             timeout = () -> {

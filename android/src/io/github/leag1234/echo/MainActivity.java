@@ -48,6 +48,8 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * Echo for Android. The Echo web app ships inside the APK (assets/app) and is served to the system
@@ -80,6 +82,7 @@ public class MainActivity extends Activity {
     int pickId;
     int nextPermissionRequest = 100;
     final Map<Integer, PermissionDone> permissionWaiters = new HashMap<>();
+    private final Set<Integer> allPermissionRequests = new HashSet<>();
 
     interface PermissionDone { void done(boolean granted); }
 
@@ -104,6 +107,7 @@ public class MainActivity extends Activity {
         s.setSupportMultipleWindows(false);
         s.setGeolocationEnabled(true);
         web.addJavascriptInterface(new Bridge(), "EchoAndroid");
+        web.addJavascriptInterface(new MeshBridge(this), "EchoMesh");
         web.setWebViewClient(new EchoWebViewClient(this, this));
         web.setWebChromeClient(new Chrome());
         if (saved != null) web.restoreState(saved);
@@ -111,6 +115,7 @@ public class MainActivity extends Activity {
         String first = START + fragmentOf(getIntent());
         alive = true;
         CheckJob.schedule(this);
+        if (MeshService.shouldRun(this)) startForegroundService(new Intent(this, MeshService.class));
         if (BgPage.running) BgPage.stopNow(() -> loadFirst(first));
         else loadFirst(first);
         openConvFrom(getIntent());
@@ -147,6 +152,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume(); visible = true; current = this;
+        if (MeshService.shouldRun(this)) startForegroundService(new Intent(this, MeshService.class));
         if (loaded) web.evaluateJavascript("window.echoResumed && window.echoResumed()", null); // e.g. read the contacts again
     }
 
@@ -300,6 +306,41 @@ public class MainActivity extends Activity {
         MainActivity a = current;
         if (a == null) return;
         String js = "window.EchoUpdateEvent && window.EchoUpdateEvent(" + JSONObject.quote(type) + "," + JSONObject.quote(value) + ")";
+        a.runOnUiThread(() -> a.web.evaluateJavascript(js, null));
+    }
+
+    /** An event received over the mesh, handed to the live page (the store already has it). */
+    static void meshEvent(String json) {
+        MainActivity a = current;
+        if (a == null || !alive) return;
+        String js = "window.echoMeshEvent && window.echoMeshEvent(" + JSONObject.quote(json) + ")";
+        a.runOnUiThread(() -> a.web.evaluateJavascript(js, null));
+    }
+
+    /** The mesh switch: ask for the runtime permissions while the activity is in the foreground. */
+    static void requestMesh(boolean on) {
+        MainActivity a = current;
+        if (a == null) return;
+        if (!on) {
+            MeshBridge.turnOff(a);
+            return;
+        }
+        List<String> perms = new ArrayList<>(List.of(
+                Manifest.permission.BLUETOOTH_SCAN,
+                Manifest.permission.BLUETOOTH_ADVERTISE,
+                Manifest.permission.BLUETOOTH_CONNECT));
+        if (Build.VERSION.SDK_INT >= 33) perms.add(Manifest.permission.POST_NOTIFICATIONS);
+        a.runOnUiThread(() -> a.withAllPermissions(perms.toArray(new String[0]), granted -> {
+            MeshBridge.prefs(a).edit().putBoolean("mesh_on", granted).apply();
+            if (granted && MeshService.shouldRun(a)) a.startForegroundService(new Intent(a, MeshService.class));
+            meshChanged();
+        }));
+    }
+
+    static void meshChanged() {
+        MainActivity a = current;
+        if (a == null) return;
+        String js = "window.echoMeshChanged && window.echoMeshChanged()";
         a.runOnUiThread(() -> a.web.evaluateJavascript(js, null));
     }
 
@@ -566,10 +607,26 @@ public class MainActivity extends Activity {
         requestPermissions(missing.toArray(new String[0]), code);
     }
 
+    void withAllPermissions(String[] perms, PermissionDone done) {
+        List<String> missing = new ArrayList<>();
+        for (String p : perms) if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) missing.add(p);
+        if (missing.isEmpty()) { done.done(true); return; }
+        int code = nextPermissionRequest++;
+        permissionWaiters.put(code, done);
+        allPermissionRequests.add(code);
+        requestPermissions(missing.toArray(new String[0]), code);
+    }
+
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
         PermissionDone done = permissionWaiters.remove(code);
         if (done == null) return;
+        if (allPermissionRequests.remove(code)) {
+            boolean all = results.length == perms.length;
+            for (int r : results) if (r != PackageManager.PERMISSION_GRANTED) all = false;
+            done.done(all);
+            return;
+        }
         boolean any = false;
         for (int r : results) if (r == PackageManager.PERMISSION_GRANTED) any = true;
         done.done(any); // location: coarse is enough

@@ -14,4 +14,6 @@
     <string name="updated_title">Echo 已是最新版本</string>
     <string name="updated_text">点按以重新打开</string>
     <string name="channel_updates">更新</string>
+    <string name="mesh_on">Echo 离线模式已开启</string>
+    <string name="channel_mesh">离线模式</string>
 </resources>

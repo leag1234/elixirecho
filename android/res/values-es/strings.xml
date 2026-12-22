@@ -14,4 +14,6 @@
     <string name="updated_title">Echo está actualizado</string>
     <string name="updated_text">Toca para volver a abrirlo</string>
     <string name="channel_updates">Actualizaciones</string>
+    <string name="mesh_on">Modo sin conexión de Echo activado</string>
+    <string name="channel_mesh">Modo sin conexión</string>
 </resources>

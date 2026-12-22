@@ -42,9 +42,23 @@ XML
   sed 's|<application|<application android:networkSecurityConfig="@xml/net_debug"|' android/AndroidManifest.xml > "$OUT/AndroidManifest.xml"
   MANIFEST="$OUT/AndroidManifest.xml"
 fi
+RENAME=()
+if [ -n "${ECHO_APP_ID:-}" ] || [ -n "${ECHO_APP_LABEL:-}" ]; then
+  PACKAGE_MANIFEST="$OUT/AndroidManifest-package.xml"
+  cp "$MANIFEST" "$PACKAGE_MANIFEST"
+  if [ -n "${ECHO_APP_ID:-}" ]; then
+    sed "s|io.github.leag1234.echo.files|${ECHO_APP_ID}.files|; s|io.github.leag1234.echo.MESH|${ECHO_APP_ID}.MESH|" "$MANIFEST" > "$PACKAGE_MANIFEST"
+    RENAME=(--rename-manifest-package "$ECHO_APP_ID")
+  fi
+  if [ -n "${ECHO_APP_LABEL:-}" ]; then
+    sed "s|android:label=\"@string/app_name\"|android:label=\"${ECHO_APP_LABEL}\"|" "$PACKAGE_MANIFEST" > "$PACKAGE_MANIFEST.tmp"
+    mv "$PACKAGE_MANIFEST.tmp" "$PACKAGE_MANIFEST"
+  fi
+  MANIFEST="$PACKAGE_MANIFEST"
+fi
 "$BT/aapt2" link -o "$OUT/unsigned.apk" -I "$JAR" --manifest "$MANIFEST" -A "$OUT/assets" \
   --min-sdk-version 34 --target-sdk-version 35 --version-code "$SEQ" --version-name "$NAME" \
-  --java "$OUT/gen" "${DEBUG_FLAG[@]}" "$OUT/res.zip" ${DEBUG_RES[@]+"${DEBUG_RES[@]}"}
+  --java "$OUT/gen" "${DEBUG_FLAG[@]}" ${RENAME[@]+"${RENAME[@]}"} "$OUT/res.zip" ${DEBUG_RES[@]+"${DEBUG_RES[@]}"}
 
 cat > "$OUT/gen/io/github/leag1234/echo/BuildConfigVersion.java" <<EOF
 package io.github.leag1234.echo;

@@ -21,7 +21,7 @@ import java.io.FileNotFoundException;
  * does, for two folders.
  */
 public class CameraFiles extends ContentProvider {
-    static final String AUTHORITY = "io.github.leag1234.echo.files";
+    private static volatile String AUTHORITY = "io.github.leag1234.echo.files";
 
     static File dir(android.content.Context c) {
         File d = new File(c.getCacheDir(), "camera");
@@ -58,7 +58,10 @@ public class CameraFiles extends ContentProvider {
         return camera ? new File(dir(getContext()), name) : new File(new File(openDir(getContext()), seg.get(1)), name);
     }
 
-    @Override public boolean onCreate() { return true; }
+    @Override public boolean onCreate() {
+        AUTHORITY = getContext().getPackageName() + ".files";
+        return true;
+    }
 
     @Override
     public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {

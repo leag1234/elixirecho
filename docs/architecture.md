@@ -27,6 +27,7 @@ flowchart LR
   end
 
   relays[("Nostr relays<br/>6 public, or 2 onion in Tor mode")]
+  mesh[("Nearby Echo phones<br/>Bluetooth, experimental, off by default")]
   blossom[("Blossom file servers<br/>nostr.download, blossom.yakihonne.com")]
   pushsvc["Push services<br/>Google, Apple, Mozilla<br/>UnifiedPush: ntfy.sh, push.murena.com"]
   stun["STUN servers<br/>2 drawn per call from 8 in Europe"]
@@ -37,6 +38,8 @@ flowchart LR
   upd -->|"HTTPS, checked by SHA-256, Echo's ML-DSA signature and Android's"| apk
   web & apk & bot <-->|"WebSocket: MLS ciphertext only"| relays
   relays <-->|"MLS ciphertext only"| peer
+  apk <-.->|"Bluetooth: MLS ciphertext only, if offline mode is on"| mesh
+  mesh <-.->|"same encrypted events"| peer
   web & apk <-->|"HTTPS: AES-256-GCM encrypted files"| blossom
   blossom <--> peer
   web & apk -->|"empty wake-up"| fwd --> pushsvc
@@ -73,6 +76,7 @@ The same picture as text, for places that do not draw diagrams:
 | **Your device** | you | everything | everything (decrypted messages, keys, contacts) | a compromised device (spyware, someone with the unlocked phone) sees everything, as with any messenger |
 | **Nostr relays** (nos.lol, relay.primal.net, nostr.mom, relay.snort.social, relay.nostr.net, nostr.girino.org) | independent volunteers and companies | MLS ciphertext, padded to at least 256 bytes, signed with a throw-away key per event | IP address of each device, times, sizes, a conversation's tag (stable: a relay can group one conversation's events, not know who is in it) | can drop, delay, replay or reorder events (detected or harmless: no forged or readable message). If all six are down, nothing goes through |
 | **Onion relays** (Tor mode only) | volunteers | same | same, except the IP address (hidden by Tor) | only two: if both are down, Tor mode is cut off |
+| **Nearby Echo phones** (Bluetooth, experimental, off by default) | Echo users who turn the mode on | the same MLS ciphertext that would go to relays, plus a random id renewed every 15 minutes | that an Echo phone is nearby, the time and size of encrypted traffic, a conversation's tag (as a relay); the carrier cannot read the events | can drop or delay events; if no phone is nearby, offline mode carries nothing |
 | **Blossom file servers** | independent operators | photos, videos, voice messages, files and big group events, each encrypted with its own AES-256-GCM key | IP address of uploader and downloader, size and time of each encrypted file | can delete files early (≈30 days requested, not guaranteed) or refuse uploads; cannot read or alter them (hash checked) |
 | **elixirecho.org: application files** | Gaël Duval | the web app's code | visitors' IP addresses, not logged: only an anonymous count (time, file, status) of web app launches and home page visits; never the `#` part of a link (the browser does not send it) | could withhold an update; a modified file is refused (hash and signature), **except `sw.js` itself**, which the browser fetches unchecked (see security.md §4) |
 | **elixirecho.org: android.json and APK** | Gaël Duval | the Android app and its version file | IP address of phones checking for updates, not logged: only an anonymous count (time, file, status) of checks and APK downloads | could withhold an update; cannot install anything not signed with both Echo's update key (ML-DSA-87, checked by the app) and its APK key (checked by Android) |

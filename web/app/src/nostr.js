@@ -34,7 +34,7 @@ export function verifyEvent(evt) {
   }
 }
 
-class Relay {
+export class Relay {
   constructor(url, pool) {
     this.url = url;
     this.pool = pool;
