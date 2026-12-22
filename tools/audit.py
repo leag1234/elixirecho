@@ -182,7 +182,8 @@ EXPECTED_PERMS = {"INTERNET", "READ_CONTACTS", "CAMERA", "RECORD_AUDIO", "MODIFY
                   # Offline mode (experimental, off by default): asked only when the user turns it on.
                   # BLUETOOTH and BLUETOOTH_ADMIN are capped at Android 11 (maxSdkVersion 30): unused on Android 14+.
                   "BLUETOOTH_SCAN", "BLUETOOTH_ADVERTISE", "BLUETOOTH_CONNECT", "BLUETOOTH", "BLUETOOTH_ADMIN",
-                  "FOREGROUND_SERVICE_CONNECTED_DEVICE"}
+                  "FOREGROUND_SERVICE_CONNECTED_DEVICE",
+                  "WAKE_LOCK"}  # voice calls: the proximity sensor turns the screen off at the ear (no CPU wake lock)
 EXPECTED_EXPORTED = {".MainActivity", ".PushReceiver", ".RaiseService"}  # launcher and Echo links; UnifiedPush
 perms = set(re.findall(r'uses-permission android:name="android\.permission\.([A-Z_]+)"', man))
 for x in sorted(perms - EXPECTED_PERMS): fail("android", f"new permission {x} (add it to EXPECTED_PERMS once reviewed)")

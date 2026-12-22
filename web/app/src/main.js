@@ -2520,6 +2520,7 @@ function renderCall() {
     h("div", { class: "call-controls" }, c.status === "incoming"
       ? [round("decline", "phone-off", t("call.decline"), () => calls.decline()), round("accept", c.video ? "video" : "phone", t("call.accept"), () => calls.accept())]
       : [round("", c.muted ? "mic-off" : "mic", c.muted ? t("call.unmute") : t("call.mute"), () => calls.toggleMute(), c.muted),
+         !c.video && window.EchoCall?.speaker ? round("", "volume-2", c.speaker ? t("call.speakerOff") : t("call.speakerOn"), () => calls.toggleSpeaker(), !!c.speaker) : null,
          c.video ? round("", c.cameraOff ? "video-off" : "video", c.cameraOff ? t("call.cameraOn") : t("call.cameraOff"), () => calls.toggleCamera(), c.cameraOff) : null,
          round("decline", "phone-off", t("call.hangup"), () => calls.hangup())]));
   callLayer.remote.play?.().catch(() => {});
@@ -2594,6 +2595,7 @@ function renderGroupCall(c) {
   callLayer.ui.replaceChildren(...(c.status === "incoming"
     ? [round("decline", "phone-off", t("call.decline"), () => calls.decline()), round("accept", c.video ? "video" : "phone", t("call.join"), () => calls.accept())]
     : [round("", c.muted ? "mic-off" : "mic", c.muted ? t("call.unmute") : t("call.mute"), () => calls.toggleMute(), c.muted),
+       !c.video && window.EchoCall?.speaker ? round("", "volume-2", c.speaker ? t("call.speakerOff") : t("call.speakerOn"), () => calls.toggleSpeaker(), !!c.speaker) : null,
        c.video ? round("", c.cameraOff ? "video-off" : "video", c.cameraOff ? t("call.cameraOn") : t("call.cameraOff"), () => calls.toggleCamera(), c.cameraOff) : null,
        round("decline", "phone-off", t("call.leave"), () => calls.hangup())]).filter(Boolean));
   callLayer.local.play?.().catch(() => {});

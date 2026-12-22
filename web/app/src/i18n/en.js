@@ -881,6 +881,8 @@ export default {
   "call.hangup": "Hang up",
   "call.mute": "Mute",
   "call.unmute": "Unmute",
+  "call.speakerOn": "Speaker",
+  "call.speakerOff": "Earpiece",
   "call.cameraOff": "Turn camera off",
   "call.cameraOn": "Turn camera on",
   "call.line": "Call · {dur}",

@@ -54,7 +54,13 @@ public class BleCall {
     static final String TAG = "EchoBleCall";
     private static final java.util.UUID CALL_UUID = java.util.UUID.fromString("6f5d3d30-8b1d-4f6b-9c3f-2b0f5a7d9e41");
     private static final int SAMPLE_RATE = 16000, FRAME_BYTES = 640;
-    private static final int AUDIO = 1, PING = 2, PONG = 3, HANGUP = 4;
+    private static final int AUDIO = 1, PING = 2, PONG = 3, HANGUP = 4, ACK = 5;
+    // Flow control: the receiver acknowledges every few packets (and every ping); the sender keeps at most
+    // WINDOW packets unacknowledged and drops audio beyond that. A slow link then loses a bit of speech
+    // instead of piling up seconds of delay (seen on the Coded PHY: 18 s round trips without this).
+    private static final int WINDOW = 8, ACK_EVERY = 3, FRAMES_PER_PACKET = 3;
+    private final AtomicLong lastAcked = new AtomicLong(-1);
+    private volatile int sendDropped, audioSinceAck;
     private static final int MAX_CIPHER = 2048;
 
     interface Event { void event(String type); }
@@ -249,6 +255,7 @@ public class BleCall {
         @SuppressLint("MissingPermission")
         @Override public void onConnectionStateChange(BluetoothGatt g, int status, int state) {
             if (state != BluetoothProfile.STATE_CONNECTED) return;
+            g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH); // short connection interval: more packets per second
             int mask = coded ? BluetoothDevice.PHY_LE_CODED_MASK : BluetoothDevice.PHY_LE_1M_MASK;
             g.setPreferredPhy(mask, mask, coded ? BluetoothDevice.PHY_OPTION_S8 : BluetoothDevice.PHY_OPTION_NO_PREFERRED);
             g.readPhy();
@@ -304,7 +311,7 @@ public class BleCall {
             if (NoiseSuppressor.isAvailable()) noiseSuppressor = NoiseSuppressor.create(session);
             encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_OPUS);
             MediaFormat format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_OPUS, SAMPLE_RATE, 1);
-            format.setInteger(MediaFormat.KEY_BIT_RATE, 16000);
+            format.setInteger(MediaFormat.KEY_BIT_RATE, 12000); // speech; keeps the Coded PHY link light
             encoder.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
             encoder.start();
             track = newTrack(SAMPLE_RATE);
@@ -349,7 +356,7 @@ public class BleCall {
                 frames.add(frame);
             }
             encoder.releaseOutputBuffer(out, false);
-            if (frames.size() >= 2) {
+            if (frames.size() >= FRAMES_PER_PACKET) {
                 int total = 0;
                 for (byte[] f : frames) total += f.length;
                 byte[] payload = new byte[1 + frames.size() * 2 + total];
@@ -359,7 +366,8 @@ public class BleCall {
                     payload[at++] = (byte) (f.length >> 8); payload[at++] = (byte) f.length;
                     System.arraycopy(f, 0, payload, at, f.length); at += f.length;
                 }
-                write(AUDIO, payload);
+                if (sentCounter.get() - 1 - lastAcked.get() > WINDOW) sendDropped++; // the link is behind: drop, don't queue
+                else write(AUDIO, payload);
                 frames.clear();
             }
         }
@@ -395,8 +403,12 @@ public class BleCall {
                 receivedPackets++;
                 if (plain.length == 0) continue;
                 int type = plain[0] & 255;
-                if (type == AUDIO) decodeAudio(plain);
-                else if (type == PING) write(PONG, copy(plain, 1));
+                if (type == AUDIO) {
+                    decodeAudio(plain);
+                    if (++audioSinceAck >= ACK_EVERY) { audioSinceAck = 0; write(ACK, longToBytes(receivedCounter.get())); }
+                }
+                else if (type == ACK && plain.length >= 9) { long a = bytesToLong(copy(plain, 1)); if (a > lastAcked.get()) lastAcked.set(a); }
+                else if (type == PING) { write(PONG, copy(plain, 1)); write(ACK, longToBytes(receivedCounter.get())); }
                 else if (type == PONG) Log.i(TAG, "pong RTT " + (System.currentTimeMillis() - bytesToLong(copy(plain, 1))) + " ms");
                 else if (type == HANGUP) { event.event("hangup"); stop(); return; }
             } catch (Exception e) {
@@ -484,7 +496,8 @@ public class BleCall {
                     lastStats = now;
                     if (underruns > 1 && jitterMs < 300) jitterMs += 20;
                     else if (underruns == 0 && jitterMs > 60) jitterMs -= 20;
-                    Log.i(TAG, "stats sent " + sentPackets + ", received " + receivedPackets + ", lost " + lostPackets
+                    Log.i(TAG, "stats sent " + sentPackets + ", not sent (link behind) " + sendDropped
+                            + ", in flight " + (sentCounter.get() - 1 - lastAcked.get()) + ", received " + receivedPackets + ", lost " + lostPackets
                             + ", dropped " + latePackets + ", underruns " + underruns + ", queued " + (jitterBytes() / bytesPerMs())
                             + " ms, target " + jitterMs + " ms");
                     underruns = 0;

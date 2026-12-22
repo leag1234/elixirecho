@@ -808,6 +808,15 @@ export class Calls {
     }
   }
 
+  // Loudspeaker (the Android app; the browser decides by itself). Off at the start of every call.
+  toggleSpeaker() {
+    const c = this.call;
+    if (!c || !window.EchoCall?.speaker) return;
+    c.speaker = !c.speaker;
+    window.EchoCall.speaker(c.speaker);
+    this.onChange();
+  }
+
   toggleMute() {
     const c = this.call;
     if (c?.via === "ble") { c.muted = !c.muted; window.EchoBleCall?.mute(c.muted); this.onChange(); return; }

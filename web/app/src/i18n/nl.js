@@ -873,6 +873,8 @@ export default {
   "call.hangup": "Ophangen",
   "call.mute": "Dempen",
   "call.unmute": "Dempen opheffen",
+  "call.speakerOn": "Luidspreker",
+  "call.speakerOff": "Oorspeaker",
   "call.cameraOff": "Camera uit",
   "call.cameraOn": "Camera aan",
   "call.line": "Gesprek · {dur}",

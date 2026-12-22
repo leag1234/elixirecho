@@ -872,6 +872,8 @@ export default {
   "call.hangup": "挂断",
   "call.mute": "静音",
   "call.unmute": "取消静音",
+  "call.speakerOn": "扬声器",
+  "call.speakerOff": "听筒",
   "call.cameraOff": "关闭摄像头",
   "call.cameraOn": "打开摄像头",
   "call.line": "通话 · {dur}",

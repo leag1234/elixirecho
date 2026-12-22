@@ -13,6 +13,7 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" /> <!-- voice calls: the proximity sensor turns the screen off at the ear -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Updates of the APK downloaded from the website. Android asks the person once to allow installing;
          from Android 12, an app may then update itself without asking each time (only with its own key). -->

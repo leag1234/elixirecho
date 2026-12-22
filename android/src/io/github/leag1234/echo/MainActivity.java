@@ -189,6 +189,8 @@ public class MainActivity extends Activity {
     // caller gave up meanwhile). Only then: Echo is never left open over the lock screen otherwise.
     private boolean overLock;
     private String callState;
+    private boolean callVideo, callSpeaker;
+    private android.os.PowerManager.WakeLock proximity;
     private final Runnable overLockTimeout = () -> { if (callState == null || callState.equals("idle")) leaveLockScreen(); };
 
     // Until the page's own call screen is up: a plain native one ("Incoming call"), so that nothing of
@@ -276,6 +278,7 @@ public class MainActivity extends Activity {
     void onCallState(String state, boolean video) {
         String was = callState;
         callState = state;
+        callVideo = video;
         if (!"idle".equals(state)) uncover(); // the page's call screen is up
         if ("ringing".equals(state)) Ringer.start(this); // already ringing if a wake-up started it
         else CallService.cancelRing(this); // "silent": shown, never rung
@@ -283,7 +286,41 @@ public class MainActivity extends Activity {
         if ("idle".equals(state)) {
             CallService.stop(this);
             leaveLockScreen();
+            if (callSpeaker) setSpeaker(false);
         }
+        updateProximity();
+    }
+
+    /** Voice call at the ear: the proximity sensor turns the screen off, so the cheek touches nothing. */
+    private void updateProximity() {
+        boolean want = "active".equals(callState) && !callVideo && !callSpeaker;
+        try {
+            if (want && proximity == null) {
+                android.os.PowerManager pm = getSystemService(android.os.PowerManager.class);
+                if (pm.isWakeLockLevelSupported(android.os.PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK)) {
+                    proximity = pm.newWakeLock(android.os.PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK, "echo:call-proximity");
+                    proximity.acquire(4 * 60 * 60 * 1000L);
+                }
+            } else if (!want && proximity != null) {
+                proximity.release(android.os.PowerManager.RELEASE_FLAG_WAIT_FOR_NO_PROXIMITY);
+                proximity = null;
+            }
+        } catch (RuntimeException e) { Log.w("Echo", "proximity: " + e); }
+    }
+
+    /** Loudspeaker on or off for the call (Android 12+: the communication device; older: speakerphone). */
+    void setSpeaker(boolean on) {
+        callSpeaker = on;
+        android.media.AudioManager am = getSystemService(android.media.AudioManager.class);
+        try {
+            if (Build.VERSION.SDK_INT >= 31) {
+                if (on) {
+                    for (android.media.AudioDeviceInfo d : am.getAvailableCommunicationDevices())
+                        if (d.getType() == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) { am.setCommunicationDevice(d); break; }
+                } else am.clearCommunicationDevice();
+            } else am.setSpeakerphoneOn(on);
+        } catch (RuntimeException e) { Log.w("Echo", "speaker: " + e); }
+        updateProximity();
     }
 
     // Onion relay connections of the page (Tor mode), by the page's id.
@@ -869,6 +906,10 @@ public class MainActivity extends Activity {
             if (!"ringing".equals(state) && !"silent".equals(state) && !"active".equals(state) && !"idle".equals(state)) return;
             runOnUiThread(() -> onCallState(state, video));
         }
+
+        /** The call screen's loudspeaker button. */
+        @JavascriptInterface
+        public void callSpeaker(boolean on) { runOnUiThread(() -> setSpeaker(on)); }
 
         /** The page found this APK's announcement signed by Echo's update key (Updater.approve). */
         @JavascriptInterface

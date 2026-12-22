@@ -873,6 +873,8 @@ export default {
   "call.hangup": "Auflegen",
   "call.mute": "Stummschalten",
   "call.unmute": "Stumm aus",
+  "call.speakerOn": "Lautsprecher",
+  "call.speakerOff": "Hörmuschel",
   "call.cameraOff": "Kamera aus",
   "call.cameraOn": "Kamera an",
   "call.line": "Anruf · {dur}",

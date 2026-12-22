@@ -873,6 +873,8 @@ export default {
   "call.hangup": "Termina",
   "call.mute": "Silenzia",
   "call.unmute": "Riattiva audio",
+  "call.speakerOn": "Vivavoce",
+  "call.speakerOff": "Auricolare",
   "call.cameraOff": "Disattiva fotocamera",
   "call.cameraOn": "Attiva fotocamera",
   "call.line": "Chiamata · {dur}",

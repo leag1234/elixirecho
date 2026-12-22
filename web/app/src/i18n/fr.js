@@ -872,6 +872,8 @@ export default {
   "call.hangup": "Raccrocher",
   "call.mute": "Couper le micro",
   "call.unmute": "Rétablir le micro",
+  "call.speakerOn": "Haut-parleur",
+  "call.speakerOff": "Écouteur",
   "call.cameraOff": "Couper la caméra",
   "call.cameraOn": "Activer la caméra",
   "call.line": "Appel · {dur}",

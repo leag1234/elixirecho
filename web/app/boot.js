@@ -287,7 +287,7 @@ async function bootAndroid() {
   };
   // Calls (CallService.java): the page's call state, and "Hang up" from the call notification.
   window.EchoCallEvent = (type) => window.dispatchEvent(new CustomEvent("echo-call", { detail: { type } }));
-  window.EchoCall = { state: (s, video) => A.callState(String(s), !!video) };
+  window.EchoCall = { state: (s, video) => A.callState(String(s), !!video), speaker: typeof A.callSpeaker === "function" ? (on) => A.callSpeaker(!!on) : null };
   // Tor mode (EchoTor.java): Tor inside the app; "proxied" once every request of this page goes through it.
   window.EchoTor = { mode: (on) => A.torMode(!!on) };
   try { window.OC_TOR_PROXIED = typeof A.torState === "function" && A.torState() === "proxied"; } catch {}

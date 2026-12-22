@@ -2,7 +2,7 @@
 "files": {
 "app.css": "5YMYLv9+e2pnf7/uswp+nm7X3wDZBbjDhPnmZbnksqU=",
 "app.webmanifest": "kG5/OVUU0OQnXEptMxX8j6xbzDB8Zrrx2nRJuq6KxE4=",
-"boot.js": "D57xoMTUI6D6EYoZWqNznMBFM/toxhW6yn7tkrxYkX0=",
+"boot.js": "VvBGeDihDHBCf9BkMVP6Xajf2Wx/i4MtiRk+H5xkdYQ=",
 "favicon.ico": "wXX2lBcHtOLYSEXdO+31oXrdZF8Z62aXCLSyoB6Vors=",
 "fonts/OFL.txt": "7iPmyEAAEmaS4RL/BntFZHBJM0n5k86qi003Zt1vrV0=",
 "fonts/figtree-latin.woff2": "S6fT0JZpWBj+Boa+Tx6CxrBRNOGKIiYDNhMDNQJ0Yt0=",
@@ -23,16 +23,16 @@
 "index.html": "iy7TtpsbyHjaXcDS4KtZFvVtrTzsBgpqaLiPtyAHaZE=",
 "social/social.css": "L34jjBy7xnpvS5xyvoTzMdgqvHkyxIIha6cjmrdXILo=",
 "social/social.js": "Kb+VYOfsHKf7axj8ajmILkLiA6iq6N2g94SGI5fKJyA=",
-"src/call.js": "ON/b4BZ6bOIaZGzM8OesLlqGFnYCG1AcZ+7RN1O3D8k=",
+"src/call.js": "yLFtMvdinV40A58G/ZdNP6zYc5GJfBl+J/rgYSwcYiA=",
 "src/i18n.js": "iwAUnTxxvBrhsPQZcfg5tffUC/PJgyeJaUJyIrUoRfA=",
-"src/i18n/de.js": "0juJ8caaHPnkWKHUdikQTy3e0q8TJbzjBI1e5tl31Gc=",
-"src/i18n/en.js": "OMr54dMr9n1q+0KK7bp6C0Zf76To+KL5B4nNKO7SCu8=",
-"src/i18n/es.js": "0rDxrWKqGfhPZq2nFAedUzezVQQfyGIaL2I8jb+fTfE=",
-"src/i18n/fr.js": "ua0WSV6qVZvSG9Lt1vPLkomYul6TvvN53SPIYZKDc2Q=",
-"src/i18n/it.js": "2cnPx86j5TwUPOv2kCf71zJ6QcG7n45B9F0JCNyEHA0=",
-"src/i18n/nl.js": "IQ6uvE3t+8oCPqvaRNJI70cYt+jQwDrhkmh/Imb1Kt4=",
-"src/i18n/zh.js": "mxJjYUQM7aTVHLlNgWSVlvHqqiYJ9sJXd9jC4tLi0pU=",
-"src/main.js": "q27Z4FLTxI5CXi6ycSEzrmSdTim0sJ9hZ+39dEeQs0w=",
+"src/i18n/de.js": "3rOSonm+rMnOGpAuxMUZCZEYzO2kk6vMIryFx6cPG3I=",
+"src/i18n/en.js": "ZY8x/5RHDT98aqAHdTasQaqco3tcRlUI+HGDbnTVSUY=",
+"src/i18n/es.js": "ehJ774f7jW2yDJ5a0H7Mxis4JhCNSzkedV5GvfxLCNQ=",
+"src/i18n/fr.js": "vojt6lt1BYL3/3n/wTT8zIP5Agh0nfGDQB6A/Hzvtqk=",
+"src/i18n/it.js": "Yp79tAFvxxHf57TL91oxpFh8Z1oduiZB5iA5pE25hZY=",
+"src/i18n/nl.js": "c4HbxyPxYk4b/cugto1xTEoIPdSWl7DFMX7j1UmSRW0=",
+"src/i18n/zh.js": "g4GWZaVDLRZ62EJ1t603xj0njCrGN01sqc79HdHloIg=",
+"src/main.js": "XGpI7LckGsGV+SyEhah3N2NcsaY4f6FstUMEE1G46lE=",
 "src/media.js": "+cyzesFU7V7XHX928TabAqme+u6dBf1NDVpwmpeJOsE=",
 "src/mesh.js": "vqcLY/h/0v5MlAVmivxghhYv721TNFr5wk/UF3jbVYo=",
 "src/nostr.js": "7BDDXngiJ5CVg0w3UAUBdWYk8tSJblDKvkjbkCDFtqk=",
@@ -304,5 +304,5 @@
 "vendor/ts-mls/src/welcome.js": "R7vOJQBlwkaVqE1Hf4TsICgV0ZVOiwZy0DT1xyex27U=",
 "vendor/ts-mls/src/wireformat.js": "7y2AYYw0E8Iic+BdUuX3AHwbXwWU+GUHydVkHis67I0="
 },
-"seq": 1797950299
+"seq": 1797953823
 }
