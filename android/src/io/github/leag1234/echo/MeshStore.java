@@ -165,15 +165,39 @@ public class MeshStore {
         return array.toString();
     }
 
+    /** Ids, newest first: a peer is told about the events most likely to be exchanged right now. */
     synchronized List<String> idsSince() {
         List<String> ids = new ArrayList<>();
-        for (String json : events) {
+        for (String json : newestFirst(new ArrayList<>(events))) {
             try { ids.add(new JSONObject(json).getString("id")); } catch (Exception ignored) { }
         }
         return ids;
     }
 
     synchronized List<String> events() { return new ArrayList<>(events); }
+
+    /** The order events leave in: small ones first (messages, call signals), newest first; big ones
+     *  (files, group commits) after. A link cut by the sync timeout then never holds back a call's ring. */
+    synchronized List<String> eventsForSync() {
+        List<String> small = new ArrayList<>(), big = new ArrayList<>();
+        for (String json : events) (json.length() <= SMALL_EVENT ? small : big).add(json);
+        List<String> out = newestFirst(small);
+        out.addAll(newestFirst(big));
+        return out;
+    }
+
+    private static final int SMALL_EVENT = 8192;
+
+    private static List<String> newestFirst(List<String> list) {
+        java.util.Map<String, Long> at = new java.util.HashMap<>();
+        for (String json : list) {
+            long t = 0;
+            try { t = new JSONObject(json).optLong("created_at", 0); } catch (Exception ignored) { }
+            at.put(json, t);
+        }
+        list.sort((a, b) -> Long.compare(at.get(b), at.get(a)));
+        return list;
+    }
 
     synchronized long generation() { return generation; }
 

@@ -108,6 +108,7 @@ public class MeshService extends Service {
     };
 
     private static volatile boolean running;
+    private static volatile MeshService instance;
     private static long lastSync;
     private static final Map<String, Long> peers = new HashMap<>();
 
@@ -134,6 +135,7 @@ public class MeshService extends Service {
         catch (RuntimeException e) { Log.e(TAG, "cannot start: " + e); stopSelf(); return; }
         if (!shouldRun(this)) { stopSelf(); return; }
         running = true;
+        instance = this;
         store = MeshStore.get(this);
         nodeId = randomNodeId();
         Log.i(TAG, "node id " + nodeId);
@@ -411,7 +413,7 @@ public class MeshService extends Service {
             for (int j = 0; j < 8; j++) prefix.append(String.format("%02x", ids[i + j]));
             prefixes.add(prefix.toString());
         }
-        for (String json : store.events()) {
+        for (String json : store.eventsForSync()) {
             if (outbox.size() >= MAX_SYNC_EVENTS) break;
             try {
                 org.json.JSONObject evt = new org.json.JSONObject(json);
@@ -479,6 +481,7 @@ public class MeshService extends Service {
     @Override
     public void onDestroy() {
         running = false;
+        if (instance == this) instance = null;
         handler.removeCallbacks(bgRun);
         handler.removeCallbacks(syncTimeout);
         handler.removeCallbacks(renewNode);
@@ -489,6 +492,17 @@ public class MeshService extends Service {
     }
 
     @Override public IBinder onBind(Intent intent) { return null; }
+
+    /** A Bluetooth call gets the LE radio to itself; mesh events wait in the store meanwhile. */
+    static void pauseForCall() {
+        MeshService s = instance;
+        if (s != null && s.radioOn) s.handler.post(s::stopRadio);
+    }
+
+    static void resumeAfterCall() {
+        MeshService s = instance;
+        if (s != null && running && !s.radioOn && s.adapter != null && s.adapter.isEnabled()) s.handler.post(s::startRadio);
+    }
 
     private static synchronized void notePeer(String address) {
         long now = System.currentTimeMillis();

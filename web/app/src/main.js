@@ -1049,14 +1049,16 @@ function renderPanel() {
       if (el) { el.accept = accept; if (camera) el.setAttribute("capture", "environment"); else el.removeAttribute("capture"); el.click(); }
       render();
     };
-    const tile = (ic, label, onclick) => h("button", { type: "button", class: "tile", onclick }, h("span", { class: "tile-icon" }, icon(ic)), h("span", { class: "t-label" }, label));
+    const tile = (ic, label, onclick, disabled = false) => h("button", { type: "button", class: "tile", onclick, disabled, title: disabled ? t("mesh.notOffline") : null }, h("span", { class: "tile-icon" }, icon(ic)), h("span", { class: "t-label" }, label));
+    const noFiles = meshOnly(); // files go through file servers: not over Bluetooth
     body = [
       h("p", { class: "panel-title t-title-m" }, t("chat.attach")),
       filesOffTor() ? h("p", { class: "hint" }, icon("shield", "inline"), t("tor.filesOff")) : null,
+      noFiles ? h("p", { class: "hint" }, icon("wifi-off", "inline"), t("mesh.filesOff")) : null,
       h("div", { class: "tiles" },
-        filesOffTor() || !(mobile || inApp) ? null : tile("camera", t("attach.camera"), () => pick("image/*", true)),
-        filesOffTor() ? null : tile("image", t("attach.media"), () => pick("image/*,video/*")),
-        filesOffTor() ? null : tile("file", t("attach.document"), () => pick("")),
+        filesOffTor() || !(mobile || inApp) ? null : tile("camera", t("attach.camera"), () => pick("image/*", true), noFiles),
+        filesOffTor() ? null : tile("image", t("attach.media"), () => pick("image/*,video/*"), noFiles),
+        filesOffTor() ? null : tile("file", t("attach.document"), () => pick(""), noFiles),
         tile("chart-bar", t("attach.poll"), () => open("poll", { n: 2 })),
         tile("map-pin", t("attach.location"), () => open("location")),
         tile("banknote", t("attach.pay"), () => open("pay")),
@@ -1390,7 +1392,7 @@ function composer(onText, placeholder = t("chat.placeholder"), onFile = null, co
     sendBtn);
   // Empty field: the round button records a voice message; with text: it sends.
   function sendBtn_update() {
-    const voice = conv && onFile && canRecord && !filesOffTor() && !input.value.trim();
+    const voice = conv && onFile && canRecord && !filesOffTor() && !meshOnly() && !input.value.trim();
     sendBtn.type = voice ? "button" : "submit";
     sendBtn.classList.toggle("has-text", !voice);
     sendBtn.replaceChildren(icon(voice ? "mic" : "send-horizontal"));
@@ -2450,9 +2452,12 @@ function callButtons(c) {
   if (c.kind === "direct" ? c.people?.some((p) => p.bot && !p.me) : c.kind !== "group" || !c.people || c.people.length < 2 || c.people.length > GROUP_MAX) return null;
   if (client.tor || !client.onNet(c)) return null; // a direct connection would reveal the IP address
   const busy = !!calls?.call;
+  // Offline mode without internet: 1:1 voice calls go over Bluetooth; video and group calls need a network.
+  const mesh = meshOnly(), noAudio = mesh && c.kind === "group";
+  const off = t("mesh.notOffline");
   return [
-    h("button", { type: "button", class: "icon-btn call-btn", disabled: busy, "aria-label": t("call.audio"), title: t("call.audio"), onclick: () => calls.start(c.id, false) }, icon("phone")),
-    h("button", { type: "button", class: "icon-btn call-btn", disabled: busy, "aria-label": t("call.videoCall"), title: t("call.videoCall"), onclick: () => calls.start(c.id, true) }, icon("video")),
+    h("button", { type: "button", class: "icon-btn call-btn", disabled: busy || noAudio, "aria-label": t("call.audio"), title: noAudio ? off : t("call.audio"), onclick: () => calls.start(c.id, false) }, icon("phone")),
+    h("button", { type: "button", class: "icon-btn call-btn", disabled: busy || mesh, "aria-label": t("call.videoCall"), title: mesh ? off : t("call.videoCall"), onclick: () => calls.start(c.id, true) }, icon("video")),
   ];
 }
 // Android app: the call's state, so that it keeps Echo running during a call (and stops ringing its own
@@ -2502,7 +2507,7 @@ function renderCall() {
   const peer = conv?.people?.find((p) => !p.me);
   const status = c.status === "incoming" ? (c.video ? t("call.incomingVideo") : t("call.incoming"))
     : c.status === "starting" || c.status === "ringing" ? t("call.calling")
-    : c.status === "connecting" ? t("call.connecting")
+    : c.status === "connecting" ? c.via === "ble" ? t("call.bleConnecting") : t("call.connecting")
     : fmtDur((Date.now() - (c.connected || Date.now())) / 1000);
   const round = (cls, ic, label, onclick, on = false) => h("button", { type: "button", class: `call-round ${cls}${on ? " on" : ""}`, "aria-label": label, title: label, onclick }, icon(ic));
   callLayer.ui.replaceChildren(
@@ -2510,7 +2515,8 @@ function renderCall() {
       showVideo ? null : avatar(c.peerName, peer?.avatar, { huge: true }),
       h("p", { class: "call-name" }, c.peerName),
       h("p", { class: "call-status", id: "call-status", "aria-live": "polite" }, status),
-      c.status === "ringing" || c.status === "incoming" ? h("p", { class: "call-note" }, t("call.ipNote", { name: c.peerName })) : null),
+      c.via === "ble" ? h("p", { class: "call-note" }, t("call.bleLabel"))
+        : c.status === "ringing" || c.status === "incoming" ? h("p", { class: "call-note" }, t("call.ipNote", { name: c.peerName })) : null),
     h("div", { class: "call-controls" }, c.status === "incoming"
       ? [round("decline", "phone-off", t("call.decline"), () => calls.decline()), round("accept", c.video ? "video" : "phone", t("call.accept"), () => calls.accept())]
       : [round("", c.muted ? "mic-off" : "mic", c.muted ? t("call.unmute") : t("call.mute"), () => calls.toggleMute(), c.muted),
@@ -3342,13 +3348,32 @@ function renderHandoff() {
   ];
 }
 
+// Offline mode with no internet: only the Bluetooth mesh relay is up. Text goes through Echo phones nearby;
+// what needs a network (files and voice messages: file servers; video and group calls: WebRTC) is greyed out.
+function meshOnly() {
+  if (!window.EchoMesh?.enabled?.()) return false;
+  if (relayStatus.some((r) => r.state === "open" && r.url !== "mesh://local")) return false;
+  return Date.now() - Math.max(startedAt, wokeAt) > OFFLINE_AFTER_MS;
+}
+let wasMeshOnly = false;
+// The relays' status only comes on changes, and meshOnly() waits OFFLINE_AFTER_MS: look again regularly.
+function checkMeshOnly() {
+  if (!client || meshOnly() === wasMeshOnly) return;
+  wasMeshOnly = !wasMeshOnly;
+  document.getElementById("netbar")?.replaceWith(renderFooter());
+  render(); // grey out, or back
+}
+setInterval(checkMeshOnly, 5000);
+
 function renderFooter() {
   const open = relayStatus.filter((r) => r.state === "open").length;
   // Not during the first seconds, nor right after coming back to the front (the relays reconnect, and the
   // system often gives the network back a few seconds late).
   const offline = relayStatus.length > 0 && open === 0 && Date.now() - Math.max(startedAt, wokeAt) > OFFLINE_AFTER_MS;
-  return h("div", { class: `netbar${offline ? " off" : ""}`, id: "netbar", role: "status" },
-    offline ? (client?.tor ? [icon("shield", "inline"), t("tor.notConnected")] : [icon("wifi-off", "inline"), t("common.offline")]) : null);
+  const mesh = meshOnly();
+  return h("div", { class: `netbar${offline || mesh ? " off" : ""}`, id: "netbar", role: "status" },
+    mesh ? [icon("wifi-off", "inline"), t("mesh.footer")]
+      : offline ? (client?.tor ? [icon("shield", "inline"), t("tor.notConnected")] : [icon("wifi-off", "inline"), t("common.offline")]) : null);
 }
 
 const wide = matchMedia("(min-width: 900px)");
@@ -4143,7 +4168,11 @@ async function start() {
   root.replaceChildren(h("p", { class: "loading" }, t("common.loading")));
   client = new Client(store, {
     onChange,
-    onRelayStatus: (s) => { relayStatus = s; document.getElementById("netbar")?.replaceWith(renderFooter()); },
+    onRelayStatus: (s) => {
+      relayStatus = s;
+      document.getElementById("netbar")?.replaceWith(renderFooter());
+      checkMeshOnly();
+    },
     onNotice: (n) => { if (!notices.includes(n)) notices = [...notices, n].slice(-4); render(); },
     onMessage: (conv, m) => { if (conv.archived) client.setArchived(conv.id, false); notify(conv, m); },
     onAlert: (conv, key, params) => notifyAlert(conv, key, params),

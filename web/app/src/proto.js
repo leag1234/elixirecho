@@ -401,6 +401,7 @@ function cleanArchived(m) {
   if (typeof m.vk === "string" && /^[0-9a-f]{16}$/.test(m.vk)) o.vk = m.vk;
   return o;
 }
+export { cleanPayload }; // tests (web/app/dev/test-ble-call-choice.js)
 function cleanPayload(m, now) {
   const r = cleanPayloadOf(m, now);
   if (r && CONTENT_TYPES.includes(r.t) && EPHEMERAL_TTLS.includes(m.x)) r.x = m.x;
@@ -491,6 +492,14 @@ function cleanPayloadOf(m, now) {
     const cid = typeof m.cid === "string" && /^[0-9a-f]{16}$/.test(m.cid) ? m.cid : null;
     const sdp = k === "offer" || k === "answer" ? str(m.sdp, 30000) : undefined;
     const to = typeof m.to === "string" && /^[0-9a-f]{16}$/.test(m.to) ? m.to : undefined;
+    // Bluetooth calls (offline mode, 1:1): no session description; the offer carries the call's key and
+    // the token the phones find each other by (end-to-end encrypted, like every message).
+    if (m.via === "ble" && (k === "offer" || k === "answer") && cid && !to) {
+      const key = typeof m.key === "string" && /^[0-9a-f]{64}$/.test(m.key) ? m.key : null;
+      const token = typeof m.token === "string" && /^[0-9a-f]{16}$/.test(m.token) ? m.token : null;
+      if (k === "offer" && (!key || !token)) return null;
+      return { id: m.id, ts, t: m.t, k, cid, via: "ble", ...(k === "offer" ? { key, token } : {}), video: false };
+    }
     if (!k || !cid || ((k === "offer" || k === "answer") && !sdp)) return null;
     return { id: m.id, ts, t: m.t, k, cid, sdp, to, video: m.video === true, r: str(m.r, 20) || undefined };
   }

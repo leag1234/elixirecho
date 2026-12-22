@@ -493,6 +493,8 @@ video.att-img { width: min(100%, 18rem); }
 .tile { flex-direction: column; gap: var(--space-2); background: none; color: var(--text); border-radius: var(--radius-m); padding: var(--space-2) var(--space-1); min-height: 0; font-weight: 400; }
 .tile-icon { width: 4.5rem; height: 4.5rem; border-radius: var(--radius-l); background: var(--surface-2); color: var(--primary); display: grid; place-items: center; }
 .tile .t-label { text-align: center; }
+.tile:disabled { opacity: 0.38; cursor: not-allowed; }
+.call-btn:disabled { opacity: 0.38; }
 
 /* confetti */
 .confetti { position: fixed; left: 50%; top: 55%; z-index: 30; pointer-events: none; }

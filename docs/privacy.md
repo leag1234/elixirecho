@@ -89,6 +89,11 @@ relay does, each event's conversation tag; it cannot read or alter the events.
 An Echo phone carrying traffic for others stores their encrypted events for 24 hours, at most 20 MB.
 It cannot read them. Those copies are deleted when the owner turns offline mode off.
 
+When there is no network, offline mode also supports 1:1 voice calls between two Android phones.
+The call audio is encrypted end to end with a per-call key that travels inside the encrypted call
+offer. To find the other phone, a nearby phone sees a short-lived Bluetooth advertisement containing
+a random call token; it cannot use that token to identify you or listen to the call.
+
 ### Sending the first link
 
 The first message of a conversation leaves as a link in an SMS, an email or another messenger that **you**

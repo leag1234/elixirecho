@@ -108,6 +108,7 @@ public class MainActivity extends Activity {
         s.setGeolocationEnabled(true);
         web.addJavascriptInterface(new Bridge(), "EchoAndroid");
         web.addJavascriptInterface(new MeshBridge(this), "EchoMesh");
+        web.addJavascriptInterface(new BleCallBridge(this), "EchoBleCall");
         web.setWebViewClient(new EchoWebViewClient(this, this));
         web.setWebChromeClient(new Chrome());
         if (saved != null) web.restoreState(saved);
@@ -298,6 +299,14 @@ public class MainActivity extends Activity {
         MainActivity a = current;
         if (a == null) return;
         String js = "window.EchoCallEvent && window.EchoCallEvent(" + JSONObject.quote(type) + ")";
+        a.runOnUiThread(() -> a.web.evaluateJavascript(js, null));
+    }
+
+    /** A Bluetooth call's link state, handed to the live page. */
+    static void bleCallEvent(String type) {
+        MainActivity a = current;
+        if (a == null || !alive) return;
+        String js = "window.EchoBleCallEvent && window.EchoBleCallEvent(" + JSONObject.quote(type) + ")";
         a.runOnUiThread(() -> a.web.evaluateJavascript(js, null));
     }
 

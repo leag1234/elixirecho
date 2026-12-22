@@ -79,7 +79,7 @@ they already use (SMS, email, QR code), and **no infrastructure of the project's
 - Strict privacy mode for 1:1 chats (messages erased after reading, nothing stored on relays) and a Tor mode
   that hides your IP address: built into the Android app (onion and ordinary relays, all through Tor;
   your contacts need not use Tor), or in Tor Browser (onion relays only).
-- Experimental offline mode (Android, off by default): nearby Echo phones carry encrypted messages over Bluetooth.
+- Experimental offline mode (Android, off by default): nearby Echo phones carry encrypted messages over Bluetooth, and 1:1 voice calls when there is no network.
 - Four colour themes, light and dark (Prairie gives each chat its own colour).
 - Installable as an app (PWA) on Android, iPhone/iPad and desktop; updates itself, installed or not.
 - Notifications even when the app is closed, without content ("New message"), through the browser's own push service.

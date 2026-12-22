@@ -78,6 +78,16 @@ const trace = (...a) => console.info("call:", ...a);
 const relayState = () => ({ unreachable: new Map(), relayed: new Map(), relaying: [], relayPending: new Map() });
 
 const newCid = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("");
+const randomHex = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, "0")).join("");
+const meshOn = () => window.EchoMesh?.enabled?.() === true;
+
+// A relay other than the local mesh relay means this phone has an internet path for WebRTC.
+export function callPath(client, conv) {
+  const online = client.pool?.relays?.some((r) => r.state === "open" && r.url !== "mesh://local");
+  if (online) return "webrtc";
+  if (conv.kind === "group") return "offlineGroup";
+  return meshOn() ? "ble" : "needNetwork";
+}
 
 // Test hook: synthetic camera and microphone (no device permission needed).
 function fakeMedia(video) {
@@ -157,6 +167,7 @@ export class Calls {
     this.call = null; // { cid, convId, dir, video, status, peerName, pc, local, remote, started, connected, muted, cameraOff, offer }
     this.ongoing = new Map(); // group calls going on: convId -> { cid, video, people: Map(key -> { name, seen }) }
     client.onCall = (conv, sender, m, mine) => this.onSignal(conv, sender, m, mine);
+    window.EchoBleCallEvent = (type) => this.onBleEvent(type);
     // A hidden screen shows nobody: no video is sent to it meanwhile.
     try { document.addEventListener("visibilitychange", () => { if (this.call?.group) this.chooseShown(this.call, true); }); } catch {}
     // Forget participants not heard for a while (their app closed without saying goodbye).
@@ -209,7 +220,11 @@ export class Calls {
     if (this.call) return;
     const conv = this.client.convs.find((c) => c.id === convId);
     if (!conv) return;
+    const path = callPath(this.client, conv);
+    if (path === "offlineGroup") { this.onLine(convId, "call.offlineGroup", {}); return; }
+    if (path === "needNetwork") { this.onLine(convId, "call.needNetwork", {}); return; }
     if (conv.kind === "group") return this.startGroup(conv, video);
+    if (path === "ble") return this.startBle(conv);
     this.call = { cid: newCid(), convId, dir: "out", video, status: "starting", peerName: conv.label || conv.peerName, started: Date.now() };
     this.onChange();
     try {
@@ -230,10 +245,51 @@ export class Calls {
     setTimeout(() => { if (this.call?.cid === cid && this.call.status === "ringing") this.end("noAnswer"); }, RING_MS);
   }
 
+  startBle(conv) {
+    const key = randomHex(32), token = randomHex(8);
+    this.call = { cid: newCid(), convId: conv.id, dir: "out", via: "ble", key, token, video: false, status: "starting", peerName: conv.label || conv.peerName, started: Date.now() };
+    this.onChange();
+    if (!window.EchoBleCall?.start(key, token, true)) { this.end("bleFailed"); return; }
+    this.call.status = "ringing";
+    this.ringback();
+    this.onChange();
+    this.client.sendCall(conv.id, { k: "offer", cid: this.call.cid, via: "ble", key, token, video: false }).then((ok) => {
+      if (!ok) this.end("failed");
+    }).catch(() => this.end("failed"));
+    const cid = this.call.cid;
+    setTimeout(() => { if (this.call?.cid === cid && this.call.status === "ringing") this.end("noAnswer"); }, RING_MS);
+  }
+
+  onBleEvent(type) {
+    const c = this.call;
+    if (!c?.via || c.via !== "ble") return;
+    if (type === "connected") {
+      clearTimeout(c.bleTimer);
+      c.status = "connected";
+      c.connected = Date.now();
+      this.onChange();
+    } else if (type === "reconnecting") {
+      c.status = "connecting";
+      this.onChange();
+    } else if (type === "failed") this.end("bleFailed");
+    else if (type === "lost") this.end("bleLost");
+    else if (type === "hangup") this.end("hangup", { remote: true });
+  }
+
   async accept() {
     const c = this.call;
     if (!c || c.dir !== "in" || c.status !== "incoming") return;
     if (c.group) return this.joinGroup(c);
+    if (c.via === "ble") {
+      c.status = "connecting";
+      this.stopRing();
+      this.onChange();
+      if (!window.EchoBleCall?.start(c.key, c.token, false)) { this.end("bleFailed"); return; }
+      try { await this.client.sendCall(c.convId, { k: "answer", cid: c.cid, via: "ble" }); }
+      catch { this.end("failed"); return; }
+      c.bleTimer = setTimeout(() => { if (this.call === c && c.status === "connecting") this.end("bleFailed"); }, 30000);
+      return;
+    }
     c.status = "connecting";
     this.stopRing();
     this.onChange();
@@ -260,6 +316,8 @@ export class Calls {
     clearInterval(c.here);
     clearInterval(c.adapting);
     clearInterval(c.watching);
+    clearTimeout(c.bleTimer);
+    if (c.via === "ble") { try { window.EchoBleCall?.stop(); } catch {} }
     try { c.pc?.close(); } catch {}
     for (const p of c.peers?.values() || []) { try { p.pc.close(); } catch {} }
     c.local?.getTracks().forEach((tr) => tr.stop());
@@ -285,9 +343,9 @@ export class Calls {
     if (dur) line = ["call.line", { dur: `${Math.floor(dur / 60)}:${String(dur % 60).padStart(2, "0")}` }];
     else if (reason === "elsewhere") line = null;
     else if (why) line = why;
-    else if (["failed", "media"].includes(reason)) line = [`call.${reason}`, {}];
+    else if (["failed", "media", "bleFailed", "bleLost", "bleUnsupported"].includes(reason)) line = [`call.${reason}`, {}];
     else if (c.dir === "in") line = reason === "declined" ? ["call.youDeclined", {}] : ["call.missed", {}];
-    else line = { noAnswer: ["call.noAnswer", {}], declined: ["call.declined", {}], busy: ["call.busy", { name: c.peerName }], cancelled: ["call.cancelled", {}] }[reason] || ["call.ended", {}];
+    else line = { noAnswer: ["call.noAnswer", {}], declined: ["call.declined", {}], busy: ["call.busy", { name: c.peerName }], cancelled: ["call.cancelled", {}], bleFailed: ["call.bleFailed", {}], bleLost: ["call.bleLost", {}], bleUnsupported: ["call.bleUnsupported", {}] }[reason] || ["call.ended", {}];
     if (line) this.onLine(c.convId, line[0], line[1]);
     this.onChange();
   }
@@ -300,6 +358,20 @@ export class Calls {
       if (mine) return; // our own other device calling
       if (Date.now() - m.ts > OFFER_FRESH_MS) return;
       if (c) { if (c.cid !== m.cid) this.client.sendCall(conv.id, { k: "end", cid: m.cid, r: "busy" }); return; }
+      if (m.via === "ble") {
+        if (!/^[0-9a-f]{64}$/.test(m.key || "") || !/^[0-9a-f]{16}$/.test(m.token || "")) return;
+        if (!meshOn()) {
+          this.client.sendCall(conv.id, { k: "end", cid: m.cid, r: "bleUnsupported" }).catch(() => {});
+          this.onLine(conv.id, "call.bleUnsupported", {});
+          return;
+        }
+        this.call = { cid: m.cid, convId: conv.id, dir: "in", via: "ble", key: m.key, token: m.token, video: false, status: "incoming", peerName: conv.label || conv.peerName, started: Date.now() };
+        this.ring();
+        this.onChange();
+        const cid = m.cid;
+        setTimeout(() => { if (this.call?.cid === cid && this.call.status === "incoming") this.end("noAnswer", { remote: true }); }, RING_MS);
+        return;
+      }
       if (this.client.tor) return;
       this.call = { cid: m.cid, convId: conv.id, dir: "in", video: m.video, status: "incoming", peerName: conv.label || conv.peerName, offer: m.sdp, started: Date.now() };
       this.ring();
@@ -316,6 +388,11 @@ export class Calls {
       c.status = "connecting";
       this.stopRing();
       this.onChange();
+      if (c.via === "ble") {
+        window.EchoBleCall?.link();
+        c.bleTimer = setTimeout(() => { if (this.call === c && c.status === "connecting") this.end("bleFailed"); }, 30000);
+        return;
+      }
       await c.pc.setRemoteDescription({ type: "answer", sdp: m.sdp });
       return;
     }
@@ -733,6 +810,7 @@ export class Calls {
 
   toggleMute() {
     const c = this.call;
+    if (c?.via === "ble") { c.muted = !c.muted; window.EchoBleCall?.mute(c.muted); this.onChange(); return; }
     if (!c?.local) return;
     c.muted = !c.muted;
     c.local.getAudioTracks().forEach((tr) => { tr.enabled = !c.muted; });
