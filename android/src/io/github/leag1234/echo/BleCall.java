@@ -135,6 +135,8 @@ public class BleCall {
                 return false;
             }
         } else {
+            // Answered: the radio goes to the call (the mesh's own scans and syncs slowed the connection to ~10 s).
+            MeshService.pauseForCall();
             Log.i(TAG, "connecting, coded " + coded);
             scan();
         }

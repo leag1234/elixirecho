@@ -376,6 +376,12 @@ export class Calls {
         return;
       }
       if (this.client.tor) return;
+      // A WebRTC offer reached us over Bluetooth while we have no network: it could never connect. Ask the
+      // caller (who has a network, and offline mode on, since its offer came this way) to call over Bluetooth.
+      if (conv.kind !== "group" && callPath(this.client, conv) === "ble") {
+        this.client.sendCall(conv.id, { k: "end", cid: m.cid, r: "tryBle" }).catch(() => {});
+        return;
+      }
       this.call = { cid: m.cid, convId: conv.id, dir: "in", video: m.video, status: "incoming", peerName: conv.label || conv.peerName, offer: m.sdp, started: Date.now() };
       this.ring();
       this.onChange();
@@ -402,6 +408,12 @@ export class Calls {
     }
     if (m.k === "end") {
       if (mine && c.dir === "in") { this.end("elsewhere"); return; } // declined on another of our devices
+      // The other phone has no network but hears us over Bluetooth: the same call again, over Bluetooth.
+      if (m.r === "tryBle" && c.dir === "out" && c.via !== "ble" && !c.group && meshOn() && c.status !== "connected") {
+        this.end("elsewhere"); // no line in the conversation: the call goes on
+        this.startBle(conv);
+        return;
+      }
       this.end(m.r === "busy" ? "busy" : m.r === "declined" ? "declined" : c.status === "connected" ? "hangup" : c.dir === "in" ? "cancelled" : m.r || "hangup", { remote: true });
     }
   }

@@ -371,6 +371,9 @@ public class MeshService extends Service {
     private class ClientCallback extends BluetoothGattCallback {
         @Override public void onConnectionStateChange(BluetoothGatt g, int status, int newState) {
             if (newState == BluetoothGatt.STATE_CONNECTED) {
+                // Short connection interval for the transfer: each 512-byte write waits for its response, and
+                // a call's signals weigh ~5 KB (post-quantum signatures): several times faster than the default.
+                g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH);
                 if (!g.discoverServices()) { Log.e(TAG, "service discovery not started"); finishSync(); }
                 return;
             }

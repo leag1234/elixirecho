@@ -59,6 +59,26 @@ assert(unsupportedLines.at(-1)?.[1] === "call.bleUnsupported", "unsupported call
 assert(!unsupportedCalls.call, "unsupported callee does not ring");
 assert(unsupported.sent.at(-1)?.[1]?.r === "bleUnsupported", "unsupported callee answers with bleUnsupported");
 
+// Only one phone has no network: the online caller's WebRTC offer reaches it over Bluetooth. It does not
+// ring; it asks for Bluetooth, and the caller calls again over Bluetooth by itself.
+globalThis.EchoMesh.enabled = () => true;
+const offlineCallee = fakeClient();
+const offlineCalls = new Calls(offlineCallee, { onChange: () => {}, onLine: () => {} });
+offlineCalls.onLine = () => {}; offlineCalls.onChange = () => {};
+await offlineCalls.onSignal(offlineCallee.convs[0], "peer", { k: "offer", cid: "0123456789abcdef", sdp: "v=0", video: false, ts: Date.now() }, false);
+assert(!offlineCalls.call, "an offline callee does not ring for a WebRTC call");
+assert(offlineCallee.sent.at(-1)?.[1]?.r === "tryBle", "it asks the caller for Bluetooth");
+
+const onlineCaller = fakeClient();
+onlineCaller.pool.relays.push({ state: "open", url: "wss://example.test" });
+const callerCalls = new Calls(onlineCaller, { onChange: () => {}, onLine: () => {} });
+callerCalls.onLine = () => {}; callerCalls.onChange = () => {};
+callerCalls.call = { cid: "0123456789abcdef", convId: "c1", dir: "out", video: false, status: "ringing", peerName: "Peer", started: Date.now() };
+await callerCalls.onSignal(onlineCaller.convs[0], "peer", { k: "end", cid: "0123456789abcdef", r: "tryBle", ts: Date.now() }, false);
+assert(callerCalls.call?.via === "ble" && callerCalls.call.dir === "out", "the caller calls again over Bluetooth");
+assert(onlineCaller.sent.some(([, m]) => m.k === "offer" && m.via === "ble"), "with a Bluetooth offer");
+callerCalls.end("hangup");
+
 // What the callee's app keeps of a Bluetooth offer and answer (every message goes through cleanPayload).
 const { cleanPayload } = await import("../src/proto.js");
 const now = Date.now();

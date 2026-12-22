@@ -79,7 +79,9 @@ they already use (SMS, email, QR code), and **no infrastructure of the project's
 - Strict privacy mode for 1:1 chats (messages erased after reading, nothing stored on relays) and a Tor mode
   that hides your IP address: built into the Android app (onion and ordinary relays, all through Tor;
   your contacts need not use Tor), or in Tor Browser (onion relays only).
-- Experimental offline mode (Android, off by default): nearby Echo phones carry encrypted messages over Bluetooth, and 1:1 voice calls when there is no network.
+- Experimental offline mode (Android, off by default): with no network at all, nearby Echo phones carry encrypted
+  messages from phone to phone over Bluetooth, and two phones within range can have an encrypted voice call. What
+  needs a network is greyed out; when it comes back, everything goes on to the relays. See [docs/offline-mode.md](docs/offline-mode.md).
 - Four colour themes, light and dark (Prairie gives each chat its own colour).
 - Installable as an app (PWA) on Android, iPhone/iPad and desktop; updates itself, installed or not.
 - Notifications even when the app is closed, without content ("New message"), through the browser's own push service.
@@ -161,6 +163,7 @@ Limits are written down as plainly as the protections: [what Echo does not prote
 | [docs/architecture.md](docs/architecture.md) | Architecture: every machine a client talks to, what passes through it, what it sees |
 | [docs/technical.md](docs/technical.md) | Technical reference: architecture, protocol, formats, storage, code integrity, every cryptographic algorithm |
 | [docs/security.md](docs/security.md) | Security: threat model, protections, formal proofs, tests, risks and limitations |
+| [docs/offline-mode.md](docs/offline-mode.md) | Offline mode: messages from phone to phone and voice calls over Bluetooth LE, how they travel, what nearby people can see, limits |
 | [docs/privacy.md](docs/privacy.md) | Personal data: what is processed, where each server is (EU or not), how long it stays, how to take it with you or erase it |
 | [docs/bots.md](docs/bots.md) | Tutorial: your first bot, three examples, JavaScript bot kit and HTTP bridge |
 | [docs/roadmap.md](docs/roadmap.md) | What comes next: strict privacy mode (Tor, ephemeral messages, post-quantum signatures), audio and video calls |
