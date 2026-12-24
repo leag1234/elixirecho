@@ -1,10 +1,10 @@
 // Information channels: one owner, named moderators, and any number of silent subscribers.
 // This is deliberately not MLS. A channel is a shared 256-bit broadcast key; events are sealed with
 // keys derived from it and signed inside the sealed payload with ML-DSA channel keys.
-import { signEvent } from "./nostr.js";
-import { b64u, cleanFile, nameStr, newId, str, PQ_CIPHERSUITE } from "./proto.js";
+import { newNostrKey, signEvent } from "./nostr.js";
+import { b64u, cleanAvatar, cleanFile, cleanPic, nameStr, newId, str, PQ_CIPHERSUITE } from "./proto.js";
 import { downloadAndDecrypt } from "./media.js";
-import { POST_KEEP_MS, POST_MAX, POST_TAKES } from "./posts.js";
+import { POST_KEEP_MS, POST_MAX, POST_TAKES, REPORT_REASONS } from "./posts.js";
 
 export const CHANNEL_REACTIONS = POST_TAKES;
 const te = new TextEncoder(), td = new TextDecoder();
@@ -15,7 +15,13 @@ const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 const sha256 = async (u8) => new Uint8Array(await crypto.subtle.digest("SHA-256", u8));
 const keyB64 = (u8) => b64(u8);
 const keyHex = (u8) => hex(u8);
-const MAX_MODS = 50, MAX_POSTS = 500;
+const MAX_MODS = 50, MAX_POSTS = 500, ABOUT_MAX = 500;
+export const CHANNEL_LISTING_KIND = 30445, CHANNEL_REPORT_KIND = 1984, CHANNEL_DIRECTORY_TAG = "echo-channel";
+const LISTING_MAX = 6000, LISTING_KEEP_MS = 30 * 86400 * 1000, LISTING_RENEW_MS = 7 * 86400 * 1000;
+const REPORT_WORDS = { minors: "illegal", prostitution: "illegal", weapons: "illegal", fraud: "illegal", harassment: "other", spam: "spam", other: "other" };
+// The channel's picture, as for groups: an emoji, or a small photo (PNG, base64), set by the owner.
+const cleanChannelPic = (p) => { if (!p || typeof p !== "object") return null; const d = cleanPic(p.d), a = d ? null : cleanAvatar(p.a); return d || a ? { a, d } : null; };
+const cleanAbout = (v) => (str(v, ABOUT_MAX) || "").trim();
 // Views: a reader's app says once which posts it showed, under its random reaction key (never who it is).
 const MAX_SEEN_IDS = 50, MAX_VIEWERS = 5000, SEEN_EVERY_MS = 10000;
 
@@ -78,7 +84,7 @@ function cleanChannelBody(m, now) {
   if (m.t === "info") {
     const name = nameStr(m.name, 60);
     if (!name || typeof m.owner !== "string" || m.owner.length > 3000 || typeof m.anchor !== "string" || m.anchor.length > 3000 || typeof m.sig !== "string" || m.sig.length > 8000) return null;
-    return { ...base, t: "info", name, owner: m.owner, ownerName: nameStr(m.ownerName, 60) || "", anchor: m.anchor, mods: cleanMods(m.mods), chain: cleanChain(m.chain), sig: m.sig, ...(m.closed === true ? { closed: true } : {}) };
+    return { ...base, t: "info", name, owner: m.owner, ownerName: nameStr(m.ownerName, 60) || "", anchor: m.anchor, mods: cleanMods(m.mods), chain: cleanChain(m.chain), sig: m.sig, ...(m.closed === true ? { closed: true } : {}), about: cleanAbout(m.about), pic: cleanChannelPic(m.pic) };
   }
   if (m.t === "post") {
     const text = (str(m.text, POST_MAX) || "").trim(), file = m.file ? cleanPhoto(m.file) : null;
@@ -114,13 +120,32 @@ function cleanChannelBody(m, now) {
 // (a reader checks the fields it received, before cleaning them, so a photo's metadata or a name cleaned
 // differently on another version cannot break the signature).
 const FIELDS = {
-  info: ["name", "ownerName", "owner", "anchor", "mods", "chain", "closed"], post: ["text", "file", "sh", "os", "author", "key"],
+  info: ["name", "ownerName", "owner", "anchor", "mods", "chain", "closed", "about", "pic"], post: ["text", "file", "sh", "os", "author", "key"],
   delete: ["to", "author", "key"], react: ["to", "e", "key"], rotate: ["key", "owner"], roster: ["mods", "owner"],
   transfer: ["to", "cert", "owner"], close: ["owner"], seen: ["ids", "key"],
 };
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o?.[k] !== undefined).map((k) => [k, o[k]]));
 const signedData = (type, ch, ep, id, ts, data) => te.encode(`oc/v1/channel/${type}|${ch}|${ep}|${id}|${ts}|${JSON.stringify(pick(data, FIELDS[type]))}`);
 const transferData = (ch, ep, key) => te.encode(`oc/v1/channel/transfer-cert|${ch}|${ep}|${key}`);
+const listingData = (ch, body) => te.encode(`oc/v1/channel-listing|${ch}|${body.link}|${body.ts}|${body.name}|${body.about || ""}|${body.pic ? JSON.stringify(body.pic) : ""}`);
+const normSearch = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const tagValue = (evt, name) => evt.tags?.find((t) => Array.isArray(t) && t[0] === name)?.[1];
+
+function cleanListingEvent(evt, now = Date.now()) {
+  if (evt?.kind !== CHANNEL_LISTING_KIND || typeof evt.content !== "string" || evt.content.length > LISTING_MAX) return null;
+  const channelId = tagValue(evt, "d");
+  if (typeof channelId !== "string" || !/^[0-9a-f]{32}$/.test(channelId)) return null;
+  const expiration = Number(tagValue(evt, "expiration"));
+  if (!Number.isFinite(expiration) || expiration * 1000 <= now) return null;
+  let m;
+  try { m = JSON.parse(evt.content); } catch { return null; }
+  if (!m || typeof m !== "object" || m.v !== 1) return null;
+  if (m.gone === true) return { gone: true, channelId, key: `${evt.pubkey}:${channelId}` };
+  const name = nameStr(m.name, 60), link = typeof m.link === "string" && decodeChannelLink(m.link) ? m.link : null;
+  const ts = Number.isFinite(m.ts) && m.ts <= now + 300000 && m.ts > 1.7e12 ? m.ts : null;
+  if (!name || !link || !ts || typeof m.sig !== "string" || m.sig.length > 8000) return null;
+  return { id: evt.id, pubkey: evt.pubkey, channelId, name, about: cleanAbout(m.about), pic: cleanChannelPic(m.pic), link, ts, sig: m.sig, key: `${evt.pubkey}:${channelId}` };
+}
 
 export const channelMethods = {
   isChannelOwner(c) { return c?.kind === "channel" && c.role === "owner"; },
@@ -154,9 +179,145 @@ export const channelMethods = {
     return this.pool.publishAny(evt);
   },
   async _publishChannelInfo(c) {
-    const data = { name: c.name, ownerName: c.ownerName || "", owner: c.owner, anchor: c.anchor || c.owner, mods: c.mods, chain: c.chain || [], ...(c.closed ? { closed: true } : {}) };
+    const data = { name: c.name, ownerName: c.ownerName || "", owner: c.owner, anchor: c.anchor || c.owner, mods: c.mods, chain: c.chain || [], ...(c.closed ? { closed: true } : {}), ...(c.about ? { about: c.about } : {}), ...(c.pic ? { pic: c.pic } : {}) };
     const body = await this._channelSign("info", c, data);
+    c.infoAt = body.ts; // an older info coming back from a relay does not undo this one
     return this._publishChannel(c, "info", body);
+  },
+
+  async _publishChannelListing(c) {
+    if (!this.isChannelOwner(c) || c.closed) return null;
+    c.listingKey ||= newNostrKey();
+    const body = { v: 1, name: c.name, about: c.about || "", pic: c.pic || null, link: this.channelLink(c.id), ts: Date.now() };
+    body.sig = b64(await this.cs(PQ_CIPHERSUITE).impl.signature.sign(c.signKey.signKey, listingData(c.id, body)));
+    const evt = signEvent({
+      kind: CHANNEL_LISTING_KIND, sk: c.listingKey.sk,
+      tags: [["d", c.id], ["t", CHANNEL_DIRECTORY_TAG], ["expiration", String(Math.floor(Date.now() / 1000) + LISTING_KEEP_MS / 1000)]],
+      content: JSON.stringify(body),
+    });
+    c.listingEventId = evt.id; c.listingAt = body.ts;
+    await this.pool.publish(evt);
+    return evt;
+  },
+  async _unpublishChannelListing(c) {
+    if (!c.listingKey) return;
+    if (c.listingEventId) {
+      await this.pool.publish(signEvent({ kind: 5, sk: c.listingKey.sk, tags: [["e", c.listingEventId]], content: "Channel unlisted" }));
+    }
+    await this.pool.publish(signEvent({
+      kind: CHANNEL_LISTING_KIND, sk: c.listingKey.sk,
+      tags: [["d", c.id], ["t", CHANNEL_DIRECTORY_TAG], ["expiration", String(Math.floor(Date.now() / 1000) + LISTING_KEEP_MS / 1000)]],
+      content: JSON.stringify({ v: 1, gone: true }),
+    }));
+  },
+  async setChannelPublic(convId, on) {
+    return this.enqueue(async () => {
+      const c = this.convs.find((x) => x.id === convId);
+      if (!this.isChannelOwner(c) || c.closed) return false;
+      if (on) {
+        c.public = true;
+        await this._publishChannelListing(c);
+      } else {
+        await this._unpublishChannelListing(c);
+        c.public = false;
+        delete c.listingKey; delete c.listingEventId; delete c.listingAt;
+      }
+      await this.save();
+      return true;
+    });
+  },
+  async renewChannelListings() {
+    for (const c of this.convs) {
+      if (!this.isChannelOwner(c) || c.closed || !c.public || !c.listingKey) continue;
+      if (Date.now() - (c.listingAt || 0) < LISTING_RENEW_MS) continue;
+      try { await this._publishChannelListing(c); await this.save(); } catch (e) { console.warn("channel listing", e); }
+    }
+  },
+  async verifyChannelListing(c, listing, rawLink = null) {
+    if (!c || !listing || listing.channelId !== c.id || (rawLink && listing.link !== rawLink)) return false;
+    try { return await this.cs(PQ_CIPHERSUITE).impl.signature.verify(unb64(c.owner), listingData(c.id, listing), unb64(listing.sig)); } catch { return false; }
+  },
+
+  openChannelDirectory(query = "") {
+    if (this.channelDir) this.closeChannelDirectory();
+    const filters = [{ kinds: [CHANNEL_LISTING_KIND, CHANNEL_REPORT_KIND], "#t": [CHANNEL_DIRECTORY_TAG], limit: 500 }];
+    const q = String(query || "").trim();
+    if (q) filters.push({ kinds: [CHANNEL_LISTING_KIND], "#t": [CHANNEL_DIRECTORY_TAG], search: q, limit: 500 });
+    this.channelDir = { listings: new Map(), reports: new Map(), query: q, loading: true, eose: new Set() };
+    this.pool.subscribe("channel-dir", filters);
+    return this.channelDir;
+  },
+  closeChannelDirectory() {
+    if (!this.channelDir) return;
+    this.pool.unsubscribe("channel-dir");
+    this.channelDir = null;
+  },
+  onChannelDirectoryEose(url) {
+    const dir = this.channelDir;
+    if (!dir || dir.eose.has(url)) return;
+    dir.eose.add(url);
+    dir.loading = false;
+    this.onChange();
+  },
+  async onChannelDirectoryEvent(evt) {
+    const dir = this.channelDir;
+    if (!dir) return;
+    if (evt.kind === CHANNEL_LISTING_KIND) {
+      const listing = cleanListingEvent(evt);
+      if (!listing) return;
+      if (listing.gone) dir.listings.delete(listing.key);
+      else {
+        const old = dir.listings.get(listing.key);
+        if (!old || evt.created_at >= old.created_at) dir.listings.set(listing.key, { ...listing, created_at: evt.created_at });
+      }
+    } else if (evt.kind === CHANNEL_REPORT_KIND) {
+      const channelId = tagValue(evt, "l");
+      if (typeof channelId === "string" && /^[0-9a-f]{32}$/.test(channelId)) {
+        const reports = dir.reports.get(channelId) || new Set();
+        reports.add(evt.pubkey);
+        dir.reports.set(channelId, reports);
+      }
+    }
+    this.onChange();
+  },
+  channelDirectoryResults(query = "") {
+    const dir = this.channelDir;
+    if (!dir) return [];
+    const words = normSearch(query).split(/\s+/).filter(Boolean);
+    const hidden = new Set(this.prefs.channelDirHidden || []);
+    return [...dir.listings.values()]
+      .filter((x) => !hidden.has(x.channelId))
+      .filter((x) => {
+        const text = normSearch(`${x.name} ${x.about || ""}`);
+        return words.every((w) => text.includes(w));
+      })
+      .sort((a, b) => b.ts - a.ts)
+      .map((x) => ({ ...x, reports: (dir.reports.get(x.channelId) || new Set()).size, folded: (dir.reports.get(x.channelId) || new Set()).size >= 3 }));
+  },
+  async hideChannelFromDirectory(channelId) {
+    if (typeof channelId !== "string" || !/^[0-9a-f]{32}$/.test(channelId)) return false;
+    const hidden = [...new Set([...(this.prefs.channelDirHidden || []), channelId])].slice(-2000);
+    await this.setPrefs({ channelDirHidden: hidden }); // kept on this device, across restarts
+    return true;
+  },
+  async reportChannel(listing, reason) {
+    if (!listing || !REPORT_REASONS.includes(reason)) return false;
+    let reporter = await this.store.get("channelReporterKey");
+    if (!reporter?.sk || !reporter?.pubkey) {
+      reporter = newNostrKey();
+      await this.store.set("channelReporterKey", reporter);
+    }
+    const evt = signEvent({
+      kind: CHANNEL_REPORT_KIND, sk: reporter.sk,
+      tags: [["e", listing.id], ["p", listing.pubkey, REPORT_WORDS[reason] || "other"], ["t", CHANNEL_DIRECTORY_TAG], ["l", listing.channelId]],
+      content: JSON.stringify({ v: 1, reason }),
+    });
+    await this.pool.publish(evt);
+    const reports = this.channelDir?.reports.get(listing.channelId) || new Set();
+    reports.add(reporter.pubkey);
+    if (this.channelDir) this.channelDir.reports.set(listing.channelId, reports);
+    await this.hideChannelFromDirectory(listing.channelId);
+    return true;
   },
 
   async createChannel(name) {
@@ -178,6 +339,20 @@ export const channelMethods = {
       await this.resubscribe();
       this._shareChannel(c);
       return c;
+    });
+  },
+  // The owner changes the channel's name, description or picture; every reader gets the new info.
+  async editChannel(convId, { name, about, pic } = {}) {
+    return this.enqueue(async () => {
+      const c = this.convs.find((x) => x.id === convId);
+      if (!this.isChannelOwner(c) || c.closed) return false;
+      if (name !== undefined) { const n = nameStr(name, 60); if (!n) return false; c.name = n; }
+      if (about !== undefined) c.about = cleanAbout(about) || undefined;
+      if (pic !== undefined) c.pic = cleanChannelPic(pic ? { a: pic.avatar, d: pic.photo } : null) || undefined;
+      await this._publishChannelInfo(c);
+      if (c.public) await this._publishChannelListing(c);
+      await this.save();
+      return true;
     });
   },
   channelLink(convId) {
@@ -209,6 +384,7 @@ export const channelMethods = {
     const c = {
       id: "", kind: "channel", name: info.name, ownerName: info.ownerName || "", created: Date.now(), role: "subscriber",
       key: inv.key, epoch: Math.max(inv.epoch, info.epoch || 0), ownerHash: inv.ownerHash, owner: info.owner, anchor: info.anchor, mods: info.mods || [], chain: info.chain || [], posts: [],
+      ...(info.about ? { about: info.about } : {}), ...(info.pic ? { pic: info.pic } : {}),
       relays: this.relaysNow(), net: this.net, linkEpoch: inv.epoch, linkTime: Date.now(), oldKeys: [], oldTags: [],
     };
     c.tag = tag;
@@ -324,6 +500,7 @@ export const channelMethods = {
       await this._publishChannel(c, "rotate", body);
       await this._applyRotation(c, cleanChannelBody(body, Date.now()), key);
       await this._publishChannelInfo(c);
+      if (c.public) await this._publishChannelListing(c);
       await this.save();
       await this.resubscribe();
       return this.channelLink(c.id);
@@ -356,6 +533,7 @@ export const channelMethods = {
       if (!this.isChannelOwner(c) || c.closed) return false;
       const body = await this._channelSign("close", c, { owner: c.owner });
       c.closed = true;
+      if (c.public) await this._unpublishChannelListing(c);
       await this._publishChannel(c, "close", body);
       await this._publishChannelInfo(c);
       await this.save();
@@ -452,10 +630,12 @@ export const channelMethods = {
     await this.save();
   },
   async _transferChannel(c, newOwner) {
+    if (c.public) await this._unpublishChannelListing(c);
     const cert = b64(await this.cs(PQ_CIPHERSUITE).impl.signature.sign(c.signKey.signKey, transferData(c.id, c.epoch + 1, newOwner)));
     const body = await this._channelSign("transfer", c, { to: newOwner, cert, owner: c.owner });
     c.chain = [...c.chain, { k: newOwner, s: cert, e: c.epoch + 1 }].slice(-20);
     c.owner = newOwner; c.role = "subscriber"; c.epoch += 1;
+    c.public = false; delete c.listingKey; delete c.listingEventId; delete c.listingAt;
     c.rosters = { ...c.rosters, [c.epoch]: { owner: newOwner, mods: c.mods } };
     await this._publishChannel(c, "transfer", body);
     c.pending = {};
@@ -487,7 +667,7 @@ export const channelMethods = {
     try { const raw = await channelOpen(peek.key, evt.content); m = cleanChannelBody(raw, Date.now()); if (m) m.raw = raw; } catch { return; }
     if (m?.t !== "info") return;
     const c = { ...peek, id: m.ch, owner: m.owner, mods: m.mods, chain: m.chain, rosters: { [m.ep]: { owner: m.owner, mods: m.mods } } };
-    if (await this._onChannelInfo(c, m)) peek.info = { id: m.ch, name: c.name, ownerName: c.ownerName, owner: c.owner, anchor: c.anchor, mods: c.mods, chain: c.chain, epoch: m.ep, closed: c.closed };
+    if (await this._onChannelInfo(c, m)) peek.info = { id: m.ch, name: c.name, ownerName: c.ownerName, owner: c.owner, anchor: c.anchor, mods: c.mods, chain: c.chain, epoch: m.ep, closed: c.closed, about: c.about, pic: c.pic };
   },
   serializeChannel(c) {
     return {
@@ -496,8 +676,10 @@ export const channelMethods = {
       net: c.net, tag: c.tag, rosters: c.rosters, oldKeys: (c.oldKeys || []).map((x) => ({ ...x, key: keyB64(x.key) })),
       oldTags: c.oldTags, signKey: c.signKey ? { signKey: keyB64(c.signKey.signKey), publicKey: keyB64(c.signKey.publicKey) } : undefined,
       reactionKey: c.reactionKey ? { signKey: keyB64(c.reactionKey.signKey), publicKey: keyB64(c.reactionKey.publicKey) } : undefined,
+      ...(c.public ? { public: true } : {}), ...(c.listingKey ? { listingKey: c.listingKey } : {}),
+      ...(c.listingEventId ? { listingEventId: c.listingEventId } : {}), ...(c.listingAt ? { listingAt: c.listingAt } : {}),
       ...(c.linkTime ? { linkTime: c.linkTime } : {}), ...(c.infoAt ? { infoAt: c.infoAt } : {}), ...(c.pending && Object.keys(c.pending).length ? { pending: c.pending } : {}), ...(c.closed ? { closed: true } : {}), ...(c.left ? { left: true } : {}), ...(c.muted ? { muted: c.muted } : {}),
-      ...(c.seenSent?.length ? { seenSent: c.seenSent } : {}),
+      ...(c.seenSent?.length ? { seenSent: c.seenSent } : {}), ...(c.about ? { about: c.about } : {}), ...(c.pic ? { pic: c.pic } : {}),
     };
   },
   loadStoredChannel(c) {
@@ -523,7 +705,10 @@ export const channelMethods = {
         posts: Array.isArray(e.posts) ? e.posts.filter((p) => p && typeof p.id === "string" && Number.isFinite(p.ts)).slice(-MAX_POSTS) : [], relays: this.relaysNow(), net: e.net === "tor" ? "tor" : "clear",
         tag: await channelTag(unb64(e.key)), rosters: e.rosters && typeof e.rosters === "object" ? e.rosters : {}, oldKeys: (Array.isArray(e.oldKeys) ? e.oldKeys : []).map((x) => ({ epoch: Number(x?.epoch) || 0, key: unb64(x?.key), tag: typeof x?.tag === "string" ? x.tag : "" })).filter((x) => x.key.length === 32 && /^[0-9a-f]{32}$/.test(x.tag)), oldTags: Array.isArray(e.oldTags) ? e.oldTags.filter((x) => typeof x === "string") : [], signKey: sign,
         reactionKey: e.reactionKey?.signKey && e.reactionKey?.publicKey ? { signKey: unb64(e.reactionKey.signKey), publicKey: unb64(e.reactionKey.publicKey) } : undefined,
+        ...(e.public ? { public: true } : {}), ...(e.listingKey?.sk && e.listingKey?.pubkey ? { listingKey: e.listingKey } : {}),
+        ...(typeof e.listingEventId === "string" ? { listingEventId: e.listingEventId } : {}), ...(Number.isFinite(e.listingAt) ? { listingAt: Number(e.listingAt) } : {}),
         ...(e.linkTime ? { linkTime: Number(e.linkTime) || Date.now() } : {}), ...(e.closed ? { closed: true } : {}), ...(e.muted ? { muted: e.muted } : {}), viaLink: link.id,
+        ...(cleanAbout(e.about) ? { about: cleanAbout(e.about) } : {}), ...(cleanChannelPic(e.pic) ? { pic: cleanChannelPic(e.pic) } : {}),
       });
     }
     await this.save();
@@ -539,6 +724,7 @@ export const channelMethods = {
     if (!(await this._channelVerify(m, m.owner))) return;
     if (m.ep < c.epoch || (m.name && m.ts < (c.infoAt || 0))) return;
     c.name = m.name; c.owner = m.owner; c.ownerName = m.ownerName; c.anchor = m.anchor; c.mods = m.mods; c.chain = m.chain; c.epoch = Math.max(c.epoch, m.ep);
+    c.about = m.about || undefined; c.pic = m.pic || undefined;
     c.rosters = { ...c.rosters, [c.epoch]: { owner: m.owner, mods: m.mods } };
     c.infoAt = m.ts; if (m.closed) c.closed = true;
     if (this.channelPeeks?.get(c.tag)) this.channelPeeks.get(c.tag).info = { name: m.name, ownerName: m.ownerName, owner: m.owner, mods: m.mods, closed: m.closed };

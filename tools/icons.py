@@ -13,7 +13,7 @@ arrow-left plus smile mic send-horizontal check check-check clock triangle-alert
 chart-bar map-pin image file paperclip x shield-check bell wifi-off play pause trash-2 reply copy
 settings qr-code link mail message-square share-2 user-plus bot chevron-right info smartphone laptop
 key-round palette sun moon monitor ban user-minus external-link rotate-ccw lock user-x package-x
-pencil users navigation camera images file-text circle-alert globe eye square-pen lock-keyhole
+pencil users navigation camera images file-text circle-alert globe eye square-pen lock-keyhole search flag ellipsis
 timer eye-off shield archive phone phone-off phone-incoming video video-off mic-off switch-camera volume-2 megaphone repeat
 """.split()
 

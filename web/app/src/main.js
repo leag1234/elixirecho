@@ -10,7 +10,7 @@ import { updateSigned } from "./update-sig.js";
 import { parseVCards } from "./vcard.js";
 import { Scanner, echoFragment, canScan } from "./scan.js";
 import { createTransfer, markApk, cancelTransfer, transferState, takeTransfer } from "./transfer.js";
-import { POST_TAKES } from "./posts.js";
+import { POST_TAKES, REPORT_REASONS } from "./posts.js";
 
 const params = new URLSearchParams(location.search);
 const profile = params.get("p") || "default"; // dev only: several identities in one browser
@@ -40,7 +40,13 @@ function h(tag, attrs = {}, ...children) {
   return el;
 }
 const fmtTime = (ts) => new Date(ts).toLocaleTimeString(formatLocale(), { hour: "numeric", minute: "2-digit", hourCycle: hourCycle() });
-const go = (v) => { view = v; render(); };
+const go = (v) => {
+  if (view.name === "channelDir" && v.name !== "channelDir") {
+    client?.closeChannelDirectory();
+    ui.channelDirFocused = false; ui.channelDirMenu = null;
+  }
+  view = v; render();
+};
 const back = (v = { name: "home" }) => h("button", { class: "back icon-btn", "aria-label": t("common.back"), onclick: () => go(v) }, icon("arrow-left"));
 const convTitle = (c) => (c.kind === "group" || c.kind === "channel" ? c.name : c.label || c.peerName);
 const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
@@ -358,6 +364,11 @@ const canCamera = () => inApp || mobile;
 // A group's picture (photo or emoji, set by its creator), else nothing: the initial.
 const groupPic = (c) => (c?.pic?.d ? `data:image/png;base64,${c.pic.d}` : c?.pic?.a || null);
 const convPic = (c, peer) => (c?.kind === "group" ? groupPic(c) : peer?.avatar);
+// A channel: its picture when the owner chose one, else the megaphone.
+function channelAvatar(c, { huge = false } = {}) {
+  const pic = groupPic(c);
+  return pic ? avatar(c.name, pic, { group: true, huge }) : h("span", { class: `avatar tool-icon${huge ? " huge" : ""}`, "aria-hidden": "true" }, icon("megaphone"));
+}
 // One's own avatar: the photo if there is one, else the emoji (or the initial).
 const myAvatar = () => (client.me.photo ? `data:image/png;base64,${client.me.photo}` : client.me.avatar);
 function avatarPicker(current, onPick, { none = false } = {}) {
@@ -1684,7 +1695,7 @@ function renderHome({ archived = false } = {}) {
     const last = lastOf(c);
     return h("li", {}, h("button", { class: `row${c.unread ? " unread" : ""}${view.id === c.id ? " active" : ""}`, "aria-current": view.id === c.id ? "true" : null,
       onclick: unlessHeld(() => go({ name: "chat", id: c.id })), ...holdFor(() => { buzz(10); ui.convSheet = { id: c.id }; ui.sheetAt = Date.now(); render(); }) },
-      c.kind === "channel" ? h("span", { class: "avatar tool-icon", "aria-hidden": "true" }, icon("megaphone")) :
+      c.kind === "channel" ? channelAvatar(c) :
         avatar(convTitle(c), convPic(c, peer), { group: c.kind === "group", verified: c.verified, bot: !!peer?.bot, hue: hueOf(c) }),
       h("span", { class: "row-main" },
         h("span", { class: "row-top" }, h("span", { class: "row-title" }, convTitle(c), peer?.bot ? botTag(peer.bot, peer.fpr) : null, client.isMuted(c) ? h("span", { class: "muted-mark", title: t("conv.muted"), "aria-label": t("conv.muted") }, icon("bell-off", "inline")) : null), h("span", { class: "row-time" }, fmtWhen(last?.ts || c.created))),
@@ -1976,7 +1987,7 @@ function renderNewChannel() {
     h("form", { class: "card", onsubmit: async (e) => {
       e.preventDefault();
       if (!name.value.trim()) return;
-      e.submitter.disabled = true;
+      (e.submitter || e.currentTarget.querySelector("[type=submit]")).disabled = true;
       const c = await client.createChannel(name.value.trim());
       go({ name: "channelInfo", id: c.id });
     } },
@@ -1990,20 +2001,68 @@ function channelHash() {
   return m ? m[1] : null;
 }
 
+function channelDirRow(x) {
+  const shown = ui.channelDirShow?.has(x.channelId);
+  if (x.folded && !shown) return h("li", {}, h("button", { class: "row channel-dir-fold", onclick: () => {
+    (ui.channelDirShow ||= new Set()).add(x.channelId); render();
+  } }, icon("eye-off", "inline"), h("span", { class: "row-main" }, h("span", { class: "row-title" }, t("channel.reportedFolded")), h("span", { class: "row-sub" }, t("channel.showAnyway")))));
+  return h("li", { class: "channel-dir-item" },
+    h("button", { class: "row", onclick: () => go({ name: "channelJoin", link: x.link, listing: x }) },
+      channelAvatar(x), h("span", { class: "row-main" }, h("span", { class: "row-top" }, h("span", { class: "row-title" }, x.name)),
+        x.about ? h("span", { class: "row-sub channel-dir-about" }, x.about) : null)),
+    h("button", { type: "button", class: "icon-btn small", "aria-label": t("channel.resultMenu"), title: t("channel.resultMenu"), onclick: () => { ui.channelDirMenu = ui.channelDirMenu === x.id ? null : x.id; render(); } }, icon("ellipsis")));
+}
+
+function renderChannelDirResults() {
+  const results = client.channelDirectoryResults(view.q || "");
+  const menu = results.find((x) => x.id === ui.channelDirMenu);
+  return h("div", { id: "channel-dir-results" },
+    client.channelDir?.loading ? h("p", { class: "hint pulse", role: "status" }, t("channel.searchLoading")) : null,
+    !client.channelDir?.loading && !results.length ? h("p", { class: "hint" }, t("channel.searchEmpty")) : null,
+    results.length ? h("ul", { class: "list" }, results.map(channelDirRow)) : null,
+    menu ? h("section", { class: "card channel-dir-menu" },
+      h("button", { type: "button", onclick: async () => { await client.hideChannelFromDirectory(menu.channelId); ui.channelDirMenu = null; render(); } }, icon("eye-off", "inline"), t("channel.hide")),
+      h("p", { class: "section-title" }, t("channel.report")),
+      REPORT_REASONS.map((reason) => h("button", { type: "button", onclick: async (e) => {
+        e.currentTarget.disabled = true;
+        await client.reportChannel(menu, reason);
+        ui.channelDirMenu = null; notices.push(t("channel.reported")); render();
+      } }, icon("flag", "inline"), t(`posts.reason.${reason}`)))) : null);
+}
+
+function renderChannelDir() {
+  if (!client.channelDir) client.openChannelDirectory(view.q || "");
+  const search = h("input", { id: "channel-dir-search", type: "search", autocomplete: "off", placeholder: t("channel.searchPlaceholder"), "aria-label": t("channel.searchTitle"), value: view.q || "",
+    oninput: (e) => {
+      view.q = e.target.value;
+      const fresh = h("div", {}, renderChannelDirResults()).querySelector("#channel-dir-results");
+      document.getElementById("channel-dir-results")?.replaceWith(fresh);
+    } });
+  if (!ui.channelDirFocused) { ui.channelDirFocused = true; queueMicrotask(() => document.getElementById("channel-dir-search")?.focus()); }
+  return [h("header", { class: "bar" }, back(), h("h1", {}, t("channel.searchTitle"))), search, renderChannelDirResults()];
+}
+
 function renderChannelJoin() {
   const raw = view.link || channelHash();
   if (!raw) return go({ name: "home" });
   if (!ui.channelPeek) {
     ui.channelPeek = { started: Date.now(), info: null };
-    client.peekChannel(raw).then((p) => { ui.channelPeek.entry = p; render(); }).catch(() => { ui.channelPeek.error = true; render(); });
+    client.peekChannel(raw).then((p) => {
+      ui.channelPeek.entry = p;
+      if (view.listing) return client.verifyChannelListing(p.info, view.listing, raw).then((ok) => { ui.channelPeek.listingOk = ok; render(); });
+      render();
+    }).catch(() => { ui.channelPeek.error = true; render(); });
   }
   const info = ui.channelPeek.entry?.info;
+  const listingOk = !view.listing || ui.channelPeek.listingOk === true;
   return [h("header", { class: "bar" }, back(), h("h1", {}, t("channel.joinTitle"))),
     h("section", { class: "card" },
       h("p", { class: "section-title" }, icon("megaphone", "inline"), info?.name || t("channel.loading")),
+      info?.about ? h("p", { class: "channel-about" }, info.about) : null,
       h("p", {}, info ? t(info.ownerName ? "channel.joinTextOwner" : "channel.joinText", { name: info.name, owner: info.ownerName }) : ui.channelPeek.error ? t("channel.linkBad") : t("channel.loading")),
+      view.listing && ui.channelPeek.listingOk === false ? h("p", { class: "hint danger" }, t("channel.listingBad")) : null,
       h("div", { class: "actions" },
-        h("button", { class: "primary", disabled: !info, onclick: async (e) => {
+        h("button", { class: "primary", disabled: !info || !listingOk, onclick: async (e) => {
           e.currentTarget.disabled = true;
           const c = await client.joinChannel(raw);
           history.replaceState(null, "", location.pathname);
@@ -2056,11 +2115,12 @@ function renderChannel(c) {
   }
   if (!items.length) items.push(h("li", { class: "channel-empty" },
     h("span", { class: "channel-empty-icon", "aria-hidden": "true" }, icon("megaphone")),
+    c.about && !writer ? h("p", { class: "channel-about" }, c.about) : null,
     h("p", {}, t(writer ? "channel.emptyWriter" : "channel.emptyReader"))));
   return [
     h("header", { class: "bar chat-bar" }, back(),
       h("div", { class: "chat-head" },
-        h("button", { class: "title-button chat-avatar", onclick: titleGo }, h("span", { class: "avatar tool-icon", "aria-hidden": "true" }, icon("megaphone"))),
+        h("button", { class: "title-button chat-avatar", onclick: titleGo }, channelAvatar(c)),
         h("button", { class: "title-button chat-name", onclick: titleGo }, h("span", { class: "title t-title-m" }, convTitle(c))),
         h("span", { class: "mode-line" }, h("span", {}, role ? `${t("channel.kind")} · ${role}` : t("channel.kind"))))),
     c.closed ? h("p", { class: "hint removed" }, t("channel.closed")) : null,
@@ -2083,8 +2143,9 @@ function renderChannelInfo() {
   const link = owner ? `${shareBase()}#c=${client.channelLink(c.id)}` : null;
   const copy = async (btn) => { try { await navigator.clipboard.writeText(link); } catch { return; } btn.textContent = t("glink.copied"); setTimeout(() => { btn.textContent = t("glink.copy"); }, 1500); };
   return [h("header", { class: "bar" }, back({ name: "chat", id: c.id }), h("h1", {}, t("channel.info"))),
-    h("div", { class: "details-head" }, h("span", { class: "avatar tool-icon huge", "aria-hidden": "true" }, icon("megaphone")), h("h1", { class: "t-title-l" }, c.name || t("channel.loading")),
-      h("p", { class: "t-body-s muted" }, t(c.role === "owner" ? "channel.owner" : c.role === "moderator" ? "channel.moderator" : "channel.subscriber"))),
+    h("div", { class: "details-head" }, channelAvatar(c, { huge: true }), h("h1", { class: "t-title-l" }, c.name || t("channel.loading")),
+      h("p", { class: "t-body-s muted" }, t(c.role === "owner" ? "channel.owner" : c.role === "moderator" ? "channel.moderator" : "channel.subscriber")),
+      c.about ? h("p", { class: "channel-about" }, c.about) : null),
     owner ? h("section", { class: "card" },
       h("p", { class: "section-title" }, t("channel.invite")),
       h("input", { class: "glink-link", readonly: true, value: link, onfocus: (e) => e.target.select() }),
@@ -2093,6 +2154,14 @@ function renderChannelInfo() {
         h("button", { type: "button", onclick: async () => { if (navigator.share) { try { await navigator.share({ url: link }); return; } catch (err) { if (err.name === "AbortError") return; } } copy(e.currentTarget); } }, t("glink.share")),
         h("button", { type: "button", onclick: async (e) => { if (!(await ask({ title: t("channel.rotateConfirm"), ok: t("channel.rotate") }))) return; e.target.disabled = true; await client.rotateChannel(c.id); render(); } }, t("channel.rotate"))),
       h("p", { class: "hint" }, t("channel.rotateHint"))) : null,
+    owner && !c.closed ? channelEditCard(c) : null,
+    owner && !c.closed ? h("section", { class: "card" },
+      toggle("channel-public", t("channel.public"), t("channel.publicHint"), !!c.public, async (on, el) => {
+        el.disabled = true;
+        try { await client.setChannelPublic(c.id, on); } catch (e) { console.warn(e); notices.push(t("common.offline")); }
+        render();
+      })) : null,
+    owner && !c.closed ? channelPicCard(c) : null,
     h("section", { class: "card" }, h("div", { class: "actions stack" },
       h("button", { type: "button", onclick: async () => { await client.setMuted(c.id, client.isMuted(c) ? undefined : null); render(); } },
         icon(client.isMuted(c) ? "bell" : "bell-off"), t(client.isMuted(c) ? "conv.unmute" : "conv.mute")))),
@@ -2110,6 +2179,46 @@ function renderChannelInfo() {
     h("section", { class: "card" }, h("div", { class: "actions stack" },
       c.role !== "owner" ? h("button", { class: "danger-btn", onclick: async () => { await client.leaveChannel(c.id); go({ name: "home" }); } }, t("channel.leave")) : null,
       owner ? h("button", { class: "danger-btn", onclick: async (e) => { if (!(await ask({ title: t("channel.closeConfirm"), ok: t("channel.close"), danger: true }))) return; e.target.disabled = true; await client.closeChannel(c.id); render(); } }, t("channel.close")) : null))];
+}
+
+// The owner: the channel's name and description, for every reader.
+function channelEditCard(c) {
+  const saved = h("p", { class: "ok-text", hidden: ui.channelSaved !== c.id }, t("settings.saved"));
+  const name = h("input", { id: "chname", maxlength: 60, required: true, value: c.name || "", oninput: () => { saved.hidden = true; } });
+  const about = h("textarea", { id: "chabout", maxlength: 500, rows: 3, placeholder: t("channel.aboutPlaceholder"), oninput: () => { saved.hidden = true; } });
+  about.value = c.about || "";
+  return h("form", { class: "card", onsubmit: async (e) => {
+    e.preventDefault();
+    if (!name.value.trim()) return;
+    const btn = e.submitter || e.currentTarget.querySelector("[type=submit]");
+    btn.disabled = true;
+    const ok = await client.editChannel(c.id, { name: name.value, about: about.value });
+    btn.disabled = false;
+    if (ok) { ui.channelSaved = c.id; render(); }
+  } },
+    h("p", { class: "section-title" }, t("channel.editTitle")),
+    h("label", { for: "chname" }, t("channel.nameLabel")), name,
+    h("label", { for: "chabout" }, t("channel.aboutLabel")), about,
+    h("div", { class: "actions" }, h("button", { class: "primary", type: "submit" }, t("settings.save"))),
+    saved);
+}
+
+// The owner: the channel's picture (an emoji or a photo), as for a group.
+function channelPicCard(c) {
+  let chosen = c.pic?.d ? null : c.pic?.a || null, photo = c.pic?.d || null;
+  const saved = h("p", { class: "ok-text", hidden: ui.picSaved !== c.id }, t("settings.saved"));
+  const chooser = picChooser(chosen, photo, (a, d) => { chosen = a; photo = d; ui.picSaved = null; saved.hidden = true; }, { selfie: false });
+  return h("section", { class: "card group-pic" },
+    h("p", { class: "section-title" }, t("channel.picture")),
+    ...chooser,
+    h("button", { type: "button", class: "primary", onclick: async (e) => {
+      e.target.disabled = true;
+      const ok = await client.editChannel(c.id, { pic: chosen || photo ? { avatar: chosen, photo } : null });
+      e.target.disabled = false;
+      if (ok) { ui.picSaved = c.id; render(); }
+    } }, t("settings.save")),
+    saved,
+    h("p", { class: "hint" }, t("channel.pictureHint")));
 }
 
 // The group's picture, for its creator: an emoji, a photo, or the initial; every member sees it.
@@ -3133,8 +3242,8 @@ function renderContacts() {
   // "Write" opens this list as "To whom?" (view.pick): a person goes straight to the message.
   const pick = !!view.pick;
   const here = { name: "contacts", pick: view.pick, q: view.q };
-  const toolRow = (ic, label, onclick) => h("li", {}, h("button", { class: "row tool-row", onclick }, h("span", { class: "avatar tool-icon", "aria-hidden": "true" }, icon(ic)),
-    h("span", { class: "row-main" }, h("span", { class: "row-title" }, label))));
+  const toolRow = (ic, label, onclick, sub = null) => h("li", {}, h("button", { class: "row tool-row", onclick }, h("span", { class: "avatar tool-icon", "aria-hidden": "true" }, icon(ic)),
+    h("span", { class: "row-main" }, h("span", { class: "row-title" }, label), sub ? h("span", { class: "row-sub" }, sub) : null)));
   if (pick && !ui.pickFocused) { ui.pickFocused = true; queueMicrotask(() => document.getElementById("csearch")?.focus()); }
   if (!pick) ui.pickFocused = false;
   return [
@@ -3154,7 +3263,8 @@ function renderContacts() {
     pick ? h("ul", { class: "list tools" },
       toolRow("user-plus", t("contacts.new"), () => go({ name: "write", from: here })),
       toolRow("users", t("home.newGroup"), () => go({ name: "newgroup" })),
-      toolRow("megaphone", t("channel.new"), () => go({ name: "newChannel" })),
+      toolRow("megaphone", t("channel.new"), () => go({ name: "newChannel" }), t("channel.newSub")),
+      toolRow("search", t("channel.findPublic"), () => go({ name: "channelDir" })),
       canScan() ? toolRow("qr-code", t("contacts.scan"), () => go({ name: "scan" })) : null)
     : h("div", { class: "actions contact-actions" },
       canScan() ? h("button", { type: "button", onclick: () => go({ name: "scan" }) }, icon("qr-code", "inline"), t("contacts.scan")) : null,
@@ -3571,7 +3681,7 @@ const wide = matchMedia("(min-width: 900px)");
 const SPLIT_VIEWS = ["home", "chat", "pending", "group", "verify", "contacts", "person", "write"];
 const VIEWS = {
   home: renderHome, archived: renderArchived, compose: renderCompose, send: renderSend, pending: renderPending, join: renderJoin,
-  newgroup: renderNewGroup, newChannel: renderNewChannel, channelJoin: renderChannelJoin, channelInfo: renderChannelInfo, group: renderGroup, chat: renderChat, verify: renderVerify, security: renderSecurity,
+  newgroup: renderNewGroup, newChannel: renderNewChannel, channelDir: renderChannelDir, channelJoin: renderChannelJoin, channelInfo: renderChannelInfo, group: renderGroup, chat: renderChat, verify: renderVerify, security: renderSecurity,
   member: renderMember, handover: renderHandOver, forward: renderForward, search: renderSearch, linknew: renderLinkNew, linkconfirm: renderLinkConfirm, scan: renderScan, handoff: renderHandoff, transferIn: renderTransferIn, appearance: renderAppearance, contactsAsk: renderContactsAsk, getApp: renderGetApp, contacts: renderContacts, person: renderPerson, write: renderWrite, botinfo: renderBotInfo, about: renderAbout,
 };
 

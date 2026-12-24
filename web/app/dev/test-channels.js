@@ -34,6 +34,15 @@ try {
   await alice.publishChannelPost(cAlice.id, { text: "Take shelter at six" });
   await until(() => ch(bob).posts.some((p) => p.text === "Take shelter at six") && ch(carol).posts.some((p) => p.text === "Take shelter at six"), "both subscribers read the owner's post");
 
+  // The owner renames the channel, describes it and gives it a picture: readers get all three.
+  check(await alice.editChannel(cAlice.id, { name: "Storm alerts", about: "Weather warnings for the valley", pic: { avatar: "⛈️" } }), "the owner edits the channel");
+  await until(() => ch(bob).name === "Storm alerts" && ch(bob).about === "Weather warnings for the valley" && ch(bob).pic?.a === "⛈️", "readers see the new name, description and picture");
+  check(!(await bob.editChannel(ch(bob).id, { name: "Hijacked" })), "a reader cannot edit the channel");
+  const fakeInfo = { ...ch(carol), signKey: await carol.cs(PQ_CIPHERSUITE).impl.signature.keygen() };
+  await carol._publishChannel(fakeInfo, "info", await carol._channelSign("info", fakeInfo, { name: "Hijacked", ownerName: "", owner: ch(carol).owner, anchor: ch(carol).anchor, mods: [], chain: [] }));
+  await sleep(1500);
+  check(ch(bob).name === "Storm alerts", "a forged channel info is dropped");
+
   // Views: each reader's app counts once per post, under a random key; only the owner's app keeps the count.
   await bob.channelViewed(ch(bob).id); await carol.channelViewed(ch(carol).id);
   const viewed = () => alice.channelViews(ch(alice).posts.find((p) => p.text === "Take shelter at six"));

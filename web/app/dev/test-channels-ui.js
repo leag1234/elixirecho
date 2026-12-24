@@ -80,6 +80,17 @@ try {
   const anonymous = await bob.ev(`![...document.querySelectorAll(".channel-reaction")].some((b) => b.innerText.includes("Carol"))`);
   if (!anonymous) throw new Error("reaction shows a name");
   await bob.shot("4-channel-reaction");
+
+  // The owner renames and describes the channel from its info screen; the reader sees both.
+  await bob.ev(`window.__echo.go({ name: "channelInfo", id: window.__echo.client.convs.find((c) => c.kind === "channel").id }), 1`);
+  await bob.wait(`!!document.getElementById("chname")`, "the owner's edit card");
+  await bob.ev(`document.getElementById("chname").value = "Alertes météo", document.getElementById("chabout").value = "Les alertes de la vallée, en direct.", document.getElementById("chname").form.requestSubmit(), 1`);
+  await carol.wait(`window.__echo.client.convs.find((c) => c.kind === "channel")?.about === "Les alertes de la vallée, en direct."`, "the reader gets the description");
+  await carol.ev(`window.__echo.go({ name: "channelInfo", id: window.__echo.client.convs.find((c) => c.kind === "channel").id }), 1`);
+  await carol.wait(`document.body.innerText.includes("Alertes météo") && document.body.innerText.includes("Les alertes de la vallée")`, "the reader's info screen");
+  if (await carol.ev(`!!document.getElementById("chname")`)) throw new Error("a reader can edit the channel");
+  await bob.shot("5-owner-info");
+  await carol.shot("6-reader-info");
   console.log("CHANNELS UI OK");
   await Promise.all([bob.close(), carol.close()]);
   Deno.exit(0);

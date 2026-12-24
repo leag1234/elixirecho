@@ -4,6 +4,9 @@ An information channel is a one-way broadcast: one owner writes, named moderator
 shareable group posts, and everyone else reads and reacts. Nobody has to be online for a subscriber to
 join, and there is no member list.
 
+To create one in the app: **Write**, then **New information channel**, and give it a name. The channel's
+info screen then shows the invite link, its QR code, and the owner's tools.
+
 ## Roles
 
 - **Owner**: creates the channel, posts, names and removes moderators, deletes any post, rotates the
@@ -29,6 +32,26 @@ when they come back. Old keys are kept so old posts still open.
 
 A link can be passed on: whoever has it reads the channel until the owner changes the link. That is what
 rotation is for.
+
+## Public channels and search
+
+The owner can make a channel public from its info screen. A public channel appears in the directory that
+anyone can search from **Write**, then **Find a public channel**. The directory shows the channel's name,
+description, and picture, and tapping a result opens the normal join screen with the channel's invite link.
+
+A listing is a public Nostr event (kind 30445) signed by a random per-channel listing key. It contains the
+name, description, picture, invite link, and the owner's ML-DSA signature of that content. The app checks
+that signature after opening the link; if it does not match the channel's owner, it says so and does not
+offer to join. Relays are asked to keep listings for 30 days, and the owner's app renews them after 7 days.
+Turning the switch off, closing the channel, or handing the channel over removes the old owner's listing;
+a new owner can choose to list it again.
+
+Search is local over what the relays return: the app ignores expired, malformed, oversized, and hidden
+listings, and matches words in the name and description without regard to case or accents. Hiding is
+stored only on that device. Reports are public Nostr events (kind 1984) signed by a stable random
+reporter key that is not linked to the person's identity. Nobody moderates the directory, but when three
+or more distinct reporter keys report the same channel, other devices fold it behind a "Hidden after
+reports" row that can still be opened.
 
 ## Moderators and hand-over
 

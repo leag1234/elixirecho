@@ -774,7 +774,10 @@ export class Client {
     this.pool = new Pool([...relays], {
       onEvent: (evt, from) => this.receive(evt, from),
       onStatus: (s) => this.onRelayStatus?.(s),
-      onEose: (sub, url) => { if (/^oc\d*$/.test(sub)) { const m = (this.eose ||= new Map()); if (!m.has(url)) m.set(url, new Set()); m.get(url).add(sub); } },
+      onEose: (sub, url) => {
+        if (sub === "channel-dir") return this.onChannelDirectoryEose(url);
+        if (/^oc\d*$/.test(sub)) { const m = (this.eose ||= new Map()); if (!m.has(url)) m.set(url, new Set()); m.get(url).add(sub); }
+      },
     });
     this.setMesh(!!globalThis.EchoMesh?.enabled?.());
     // Nothing goes out for a conversation of the other network (see onNet): a relay must never see the
@@ -790,6 +793,7 @@ export class Client {
     if (this.isMoved()) return;
     this.pool.start();
     await this.resubscribe();
+    this.renewChannelListings().catch((e) => console.warn("channel listings", e));
     // A shared group link's hello expires on the relays: publish it again so the link keeps working.
     for (const inv of this.invites.filter((i) => i.shared && i.kind === "group" && this.onNet(i))) {
       try { await this.republishGroupHello(inv); } catch (e) { console.warn("group hello", e); }
@@ -2373,6 +2377,10 @@ export class Client {
   // relays send their history (after a start, or a connection lost for a while), it is set aside, then read
   // in the order it was sent. What is new, and what is never stored, does not wait.
   async receive(evt, { relay, sub } = {}) {
+    if (sub === "channel-dir") {
+      try { await this.onChannelDirectoryEvent(evt); } catch (e) { console.warn("channel directory", e); }
+      return;
+    }
     if (sub === "peek") {
       const tag = Array.isArray(evt.tags) ? evt.tags.find((t) => Array.isArray(t) && t[0] === "h")?.[1] : null;
       if (this.peeks.has(tag) && !this.joins.some((j) => j.helloTag === tag)) {
@@ -3145,7 +3153,7 @@ export class Client {
   // A group: by its creator, for everyone, as a "gname" message (newcomers get the name in their welcome).
   // A 1:1: a name of one's own for the other person, on this device only (the "label" an invitation had).
   canRename(conv) {
-    if (!conv) return false;
+    if (!conv || conv.kind === "channel") return false; // a channel's name: its owner, in the channel's info
     if (conv.kind !== "group") return true;
     return !conv.removed && !conv.left && !!conv.myPerson && conv.myPerson === this.creatorPerson(conv);
   }

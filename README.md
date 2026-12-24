@@ -69,8 +69,13 @@ they already use (SMS, email, QR code), and **no infrastructure of the project's
 - Renaming: a group by the person who manages it, for everyone; a 1:1 for yourself, on your device.
 - Posts in groups: one feed of what your groups post, newest first, with no algorithm, no likes and no counts;
   opinions in words, replies, sharing only if the author allows it, reports only the group's admin can read.
-- Information channels: one owner and named moderators broadcast to any number of subscribers who join by
-  a rotating invite link, read, and react without seeing each other.
+- Information channels (Write → New information channel): one owner and the moderators they name post to
+  any number of readers who join by an invite link and need nobody online to do so. Readers read and react;
+  they don't see each other, and the owner sees how many read each post, never who. The link can be changed
+  when it has spread too far (readers follow on their own), the channel can be handed over, and the owner
+  can list it in a public directory that anyone searches (Write → Find a public channel), with hide and
+  report. Not an MLS group: a shared key in the link, posts signed with post-quantum (ML-DSA) keys. See
+  [docs/channels.md](docs/channels.md).
 - Handing a group over: the person who manages it (its creator at first) can hand it to another member, then leave.
 - Payment requests in euros: IBAN and amount to copy, SEPA transfer QR code (EPC), "I paid"; a warning
   when someone asks to be paid on another IBAN than last time. Echo never touches the money.

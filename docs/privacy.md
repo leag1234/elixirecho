@@ -81,6 +81,9 @@ the encrypted payload. Subscribers use random reaction keys; reactions and views
 and moderators). There is no member list, no subscriber list, and no subscriber count; relays can estimate
 how active an audience is from the number of view events, not who reads. The owner's display name and moderator names
 are part of the channel information and are visible to subscribers.
+A public channel listing makes its name, description, picture, and invite link public, and reports are
+public events signed by a random per-device key. Nobody moderates the directory; the app only folds a
+channel after three distinct reporter keys and renews listings every seven days.
 
 ### Notifications (only if you turn them on)
 

@@ -13,8 +13,13 @@ export const EPH_KIND = 21445;
 
 export const TTL_SECONDS = 30 * 86400; // NIP-40: relays that honour it drop our events after 30 days
 
-export function signEvent({ kind = KIND, tags = [], content = "", created_at, ttl = TTL_SECONDS }) {
+export function newNostrKey() {
   const sk = schnorr.utils.randomSecretKey();
+  return { sk: bytesToHex(sk), pubkey: bytesToHex(schnorr.getPublicKey(sk)) };
+}
+
+export function signEvent({ kind = KIND, tags = [], content = "", created_at, ttl = TTL_SECONDS, sk: givenSk = null }) {
+  const sk = givenSk ? hexToBytes(givenSk) : schnorr.utils.randomSecretKey();
   const pubkey = bytesToHex(schnorr.getPublicKey(sk));
   created_at = created_at ?? Math.floor(Date.now() / 1000);
   if (kind === KIND) tags = [...tags, ["expiration", String(created_at + ttl)]];
