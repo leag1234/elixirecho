@@ -922,7 +922,7 @@ function stopLive(convId, msgId, expired = false) {
   if (!expired) client.updateLocation(convId, msgId, { stop: true });
 }
 function resumeLive() {
-  for (const c of client.convs) for (const m of c.messages) if (m.loc && m.from === "me" && !m.uid && m.loc.until > Date.now()) startLive(c.id, m.id, m.loc.until);
+  for (const c of client.convs) for (const m of c.messages || []) if (m.loc && m.from === "me" && !m.uid && m.loc.until > Date.now()) startLive(c.id, m.id, m.loc.until);
 }
 
 // Messages written to be sent later, shown at the end of the chat until they go.
@@ -2606,7 +2606,7 @@ function renderForward() {
   const m = from?.messages.find((x) => x.id === view.msg);
   if (!m || !client.forwardable(m)) return go(from ? { name: "chat", id: from.id } : { name: "home" });
   const q = fold((ui.fwq || "").trim());
-  const targets = client.convs.filter((c) => !c.left && !c.removed && !c.blocked && (!q || fold(convTitle(c)).includes(q)))
+  const targets = client.convs.filter((c) => c.kind !== "channel" && !c.left && !c.removed && !c.blocked && (!q || fold(convTitle(c)).includes(q)))
     .sort((a, b) => (b.messages.at(-1)?.ts || b.created) - (a.messages.at(-1)?.ts || a.created));
   const ic = snippetIcon(m);
   return [

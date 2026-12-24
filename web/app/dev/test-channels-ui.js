@@ -91,6 +91,16 @@ try {
   if (await carol.ev(`!!document.getElementById("chname")`)) throw new Error("a reader can edit the channel");
   await bob.shot("5-owner-info");
   await carol.shot("6-reader-info");
+
+  // Restarting the app with channels (owner and reader): it starts, with no start error, even briefly.
+  for (const who of [bob, carol]) {
+    const bad = await who.T("common.startError");
+    await who.ev(`location.reload(), 1`);
+    await sleep(300);
+    for (let i = 0; i < 40; i++) { if (await who.has(bad)) throw new Error(`${who.name}: "${bad}" after a restart`); await sleep(100); }
+    await who.wait(`!!window.__echo?.client?.convs?.some((c) => c.kind === "channel") && document.querySelectorAll(".tabbar button").length === 3`, `${who.name} restarts with the channel`);
+    if (await who.has(bad)) throw new Error(`${who.name}: "${bad}" after a restart`);
+  }
   console.log("CHANNELS UI OK");
   await Promise.all([bob.close(), carol.close()]);
   Deno.exit(0);

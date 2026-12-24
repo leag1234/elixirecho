@@ -147,6 +147,10 @@ function cleanListingEvent(evt, now = Date.now()) {
   return { id: evt.id, pubkey: evt.pubkey, channelId, name, about: cleanAbout(m.about), pic: cleanChannelPic(m.pic), link, ts, sig: m.sig, key: `${evt.pubkey}:${channelId}` };
 }
 
+// Code written for conversations loops over conv.messages: a channel has none (its posts are elsewhere),
+// so it carries an empty, never saved list instead of crashing such a loop.
+const withNoMessages = (c) => { if (!Array.isArray(c.messages)) Object.defineProperty(c, "messages", { value: [], enumerable: false, writable: true, configurable: true }); return c; };
+
 export const channelMethods = {
   isChannelOwner(c) { return c?.kind === "channel" && c.role === "owner"; },
   isChannelModerator(c) { return c?.kind === "channel" && (c.role === "owner" || c.role === "moderator"); },
@@ -333,7 +337,7 @@ export const channelMethods = {
       c.tag = await channelTag(key);
       c.id = c.tag;
       c.rosters = { 0: { owner: c.owner, mods: [] } };
-      this.convs.push(c);
+      this.convs.push(withNoMessages(c));
       await this._publishChannelInfo(c);
       await this.save();
       await this.resubscribe();
@@ -389,7 +393,7 @@ export const channelMethods = {
     };
     c.tag = tag;
     c.id = info.id || tag;
-    this.convs.push(c);
+    this.convs.push(withNoMessages(c));
     await this.save();
     await this.resubscribe();
     this._shareChannel(c);
@@ -586,7 +590,7 @@ export const channelMethods = {
       const key = unb64(offer.key);
       c = { id: channelId, kind: "channel", name: offer.name || "", created: Date.now(), role: offer.role === "owner" ? "subscriber" : "moderator", key, epoch: offer.epoch, ownerHash: offer.ownerHash, owner: offer.owner, anchor: offer.owner, mods: [], chain: [], posts: [], relays: this.relaysNow(), net: this.net, signKey: sign };
       c.tag = await channelTag(key);
-      this.convs.push(c);
+      this.convs.push(withNoMessages(c));
       this._shareChannel(c);
     } else {
       c.signKey ||= sign;
@@ -683,6 +687,7 @@ export const channelMethods = {
     };
   },
   loadStoredChannel(c) {
+    withNoMessages(c);
     c.key = unb64(c.key);
     if (c.signKey) c.signKey = { signKey: unb64(c.signKey.signKey), publicKey: unb64(c.signKey.publicKey) };
     if (c.reactionKey) c.reactionKey = { signKey: unb64(c.reactionKey.signKey), publicKey: unb64(c.reactionKey.publicKey) };
@@ -699,7 +704,7 @@ export const channelMethods = {
       if (e.left || this.convs.some((c) => c.id === e.id || c.tag === e.tag)) continue;
       const sign = e.signKey && typeof e.signKey.signKey === "string" && typeof e.signKey.publicKey === "string" ? { signKey: unb64(e.signKey.signKey), publicKey: unb64(e.signKey.publicKey) } : null;
       if (!sign && e.role !== "subscriber") continue;
-      this.convs.push({
+      this.convs.push(withNoMessages({
         id: e.id, kind: "channel", name: nameStr(e.name, 60) || "", created: Number(e.created) || Date.now(), role: e.role, key: unb64(e.key), epoch: Number(e.epoch) || 0,
         ownerHash: typeof e.ownerHash === "string" ? e.ownerHash : "", owner: typeof e.owner === "string" ? e.owner : "", ownerName: nameStr(e.ownerName, 60) || "", anchor: typeof e.anchor === "string" ? e.anchor : "", mods: cleanMods(e.mods), chain: cleanChain(e.chain),
         posts: Array.isArray(e.posts) ? e.posts.filter((p) => p && typeof p.id === "string" && Number.isFinite(p.ts)).slice(-MAX_POSTS) : [], relays: this.relaysNow(), net: e.net === "tor" ? "tor" : "clear",
@@ -709,7 +714,7 @@ export const channelMethods = {
         ...(typeof e.listingEventId === "string" ? { listingEventId: e.listingEventId } : {}), ...(Number.isFinite(e.listingAt) ? { listingAt: Number(e.listingAt) } : {}),
         ...(e.linkTime ? { linkTime: Number(e.linkTime) || Date.now() } : {}), ...(e.closed ? { closed: true } : {}), ...(e.muted ? { muted: e.muted } : {}), viaLink: link.id,
         ...(cleanAbout(e.about) ? { about: cleanAbout(e.about) } : {}), ...(cleanChannelPic(e.pic) ? { pic: cleanChannelPic(e.pic) } : {}),
-      });
+      }));
     }
     await this.save();
     await this.resubscribe();

@@ -847,7 +847,7 @@ export class Client {
   //   arrive close together into ONE commit (Remove + Add for each): a group of 1,000 people
   //   renewing daily costs the creator a few dozen commits per day, not 1,000.
   async maintainKeys(conv) {
-    if (!conv || conv.removed || !this.onNet(conv)) return; // the other network's: waits
+    if (!conv || conv.kind === "channel" || conv.removed || !this.onNet(conv)) return; // the other network's: waits
     if (conv.buffer?.length) this.checkBehind(conv);
     if (Date.now() - (conv.keysRefreshed || conv.created) < this.updateIntervalMs) return;
     if (this.isAdmin(conv)) {
@@ -1965,7 +1965,7 @@ export class Client {
   // The IBAN of this person's latest payment request, in any conversation (null if none).
   lastPayIban(person) {
     let best = null;
-    for (const c of this.convs) for (const x of c.messages) if (x.pay?.pp === person && x.from !== "me" && (!best || x.ts > best.ts)) best = x;
+    for (const c of this.convs) for (const x of c.messages || []) if (x.pay?.pp === person && x.from !== "me" && (!best || x.ts > best.ts)) best = x;
     return best?.pay.iban || null;
   }
   async markPaid(convId, msgId, on) {
@@ -2088,7 +2088,7 @@ export class Client {
       filters.push({ kinds: [KIND], "#h": [j.welcomeTag, j.helloTag].filter(Boolean), since: Math.floor(j.created / 1000) - 30 * 86400 });
     for (const j of joins.filter((j) => j.zw && j.status === "joined" && Date.now() - j.created < week))
       filters.push({ kinds: [KIND], "#h": [j.welcomeTag], since: Math.floor(j.created / 1000) - 600 });
-    for (const c of this.convs.filter((c) => this.onNet(c)))
+    for (const c of this.convs.filter((c) => c.kind !== "channel" && this.onNet(c)))
       filters.push({ kinds: [KIND, EPH_KIND], "#h": [c.tag, this.ctlTag(c), c.rejoin?.wt].filter(Boolean), since: Math.floor(c.created / 1000) - 3 * 86400 });
     for (const c of this.convs.filter((c) => c.kind === "channel" && this.onNet(c) && !c.closed && !c.left))
       filters.push({ kinds: [KIND], "#h": [c.tag, ...(c.oldTags || [])].filter(Boolean), since: Math.floor(c.created / 1000) - 30 * 86400 });
@@ -3195,7 +3195,7 @@ export class Client {
   }
   profKey(conv) { return `${this.me?.profV || 0}|${conv.people?.length || 0}`; }
   async sendProfile(conv) {
-    if (!this.me?.profV || !conv || conv.removed || conv.left || conv.blocked || !this.convs.includes(conv)) return;
+    if (!this.me?.profV || !conv || conv.kind === "channel" || conv.removed || conv.left || conv.blocked || !this.convs.includes(conv)) return;
     const key = this.profKey(conv);
     if (conv.profKey === key) return;
     conv.profKey = key;
