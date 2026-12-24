@@ -2088,7 +2088,7 @@ export class Client {
       filters.push({ kinds: [KIND], "#h": [j.welcomeTag, j.helloTag].filter(Boolean), since: Math.floor(j.created / 1000) - 30 * 86400 });
     for (const j of joins.filter((j) => j.zw && j.status === "joined" && Date.now() - j.created < week))
       filters.push({ kinds: [KIND], "#h": [j.welcomeTag], since: Math.floor(j.created / 1000) - 600 });
-    for (const c of this.convs.filter((c) => c.kind !== "channel" && this.onNet(c)))
+    for (const c of this.convs.filter((c) => this.onNet(c)).filter((c) => c.kind !== "channel")) // channels: just below
       filters.push({ kinds: [KIND, EPH_KIND], "#h": [c.tag, this.ctlTag(c), c.rejoin?.wt].filter(Boolean), since: Math.floor(c.created / 1000) - 3 * 86400 });
     for (const c of this.convs.filter((c) => c.kind === "channel" && this.onNet(c) && !c.closed && !c.left))
       filters.push({ kinds: [KIND], "#h": [c.tag, ...(c.oldTags || [])].filter(Boolean), since: Math.floor(c.created / 1000) - 30 * 86400 });
