@@ -9,6 +9,10 @@ multiple devices and **bots** all work the same way.
 > which anyone's safety depends. Everything that has been verified, and everything that has not, is
 > written down in [docs/security.md](docs/security.md).
 
+📣 **Follow what's new in Echo:** join the official information channel, inside Echo itself —
+**[open the Elixir Echo channel](https://elixirecho.org/app/#c=AQbvoClymKeJKiZTSjQSsisOszA_Wqc-bwxhMpEtT8IxyrT6tNzt4UtcpRlU-RtquQAAAAA)**. New versions and what's coming, a few posts a month; you read,
+and nobody (not even the channel's owner) sees who follows.
+
 ## Why this project
 
 We needed a messenger that is **very easy to use** and **very secure**. In practice, that does not
@@ -101,6 +105,7 @@ they already use (SMS, email, QR code), and **no infrastructure of the project's
 ## Try it
 
 The live version: <https://elixirecho.org/app/> (the Android app: <https://elixirecho.org/echo.apk>).
+To hear about new versions, join the [official Elixir Echo channel](https://elixirecho.org/app/#c=AQbvoClymKeJKiZTSjQSsisOszA_Wqc-bwxhMpEtT8IxyrT6tNzt4UtcpRlU-RtquQAAAAA).
 
 The application is a static web page with no build step: the browser runs the files from the
 repository as they are.
