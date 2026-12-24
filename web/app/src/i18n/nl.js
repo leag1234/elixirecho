@@ -1188,6 +1188,7 @@ export default {
   "channel.close": "Kanaal sluiten",
   "channel.closeConfirm": "Dit kanaal sluiten? Abonnees zien dat het gesloten is.",
   "channel.closed": "Dit kanaal is gesloten.",
+  "channel.savedSent": "Opgeslagen. Abonnees krijgen het binnen enkele seconden.",
   "channel.editTitle": "Naam en beschrijving",
   "channel.aboutLabel": "Beschrijving",
   "channel.aboutPlaceholder": "Waar is dit kanaal voor?",

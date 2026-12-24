@@ -215,20 +215,22 @@ export const channelMethods = {
     }));
   },
   async setChannelPublic(convId, on) {
-    return this.enqueue(async () => {
-      const c = this.convs.find((x) => x.id === convId);
-      if (!this.isChannelOwner(c) || c.closed) return false;
-      if (on) {
-        c.public = true;
-        await this._publishChannelListing(c);
-      } else {
-        await this._unpublishChannelListing(c);
-        c.public = false;
-        delete c.listingKey; delete c.listingEventId; delete c.listingAt;
-      }
+    // The switch answers at once; the listing (or its removal) reaches the relays in the background.
+    const c = this.convs.find((x) => x.id === convId);
+    if (!this.isChannelOwner(c) || c.closed) return false;
+    if (on) {
+      c.public = true;
       await this.save();
-      return true;
-    });
+      this.enqueue(async () => { if (c.public && this.convs.includes(c)) { await this._publishChannelListing(c); await this.save(); } }, { background: true })
+        .catch((e) => console.warn("channel listing", e));
+    } else {
+      const was = { listingKey: c.listingKey, listingEventId: c.listingEventId, id: c.id };
+      c.public = false;
+      delete c.listingKey; delete c.listingEventId; delete c.listingAt;
+      await this.save();
+      this.enqueue(() => this._unpublishChannelListing(was), { background: true }).catch((e) => console.warn("channel listing", e));
+    }
+    return true;
   },
   async renewChannelListings() {
     for (const c of this.convs) {
@@ -347,17 +349,24 @@ export const channelMethods = {
   },
   // The owner changes the channel's name, description or picture; every reader gets the new info.
   async editChannel(convId, { name, about, pic } = {}) {
-    return this.enqueue(async () => {
-      const c = this.convs.find((x) => x.id === convId);
-      if (!this.isChannelOwner(c) || c.closed) return false;
-      if (name !== undefined) { const n = nameStr(name, 60); if (!n) return false; c.name = n; }
-      if (about !== undefined) c.about = cleanAbout(about) || undefined;
-      if (pic !== undefined) c.pic = cleanChannelPic(pic ? { a: pic.avatar, d: pic.photo } : null) || undefined;
+    // Saved here at once; sending to the relays (up to several seconds) goes on behind, never before the answer.
+    const c = this.convs.find((x) => x.id === convId);
+    if (!this.isChannelOwner(c) || c.closed) return false;
+    if (name !== undefined) { const n = nameStr(name, 60); if (!n) return false; c.name = n; }
+    if (about !== undefined) c.about = cleanAbout(about) || undefined;
+    if (pic !== undefined) c.pic = cleanChannelPic(pic ? { a: pic.avatar, d: pic.photo } : null) || undefined;
+    await this.save();
+    this._sendChannelInfo(c);
+    return true;
+  },
+  // The channel's info (and its directory listing when public) to the relays, in the background.
+  _sendChannelInfo(c) {
+    this.enqueue(async () => {
+      if (!this.convs.includes(c)) return;
       await this._publishChannelInfo(c);
       if (c.public) await this._publishChannelListing(c);
       await this.save();
-      return true;
-    });
+    }, { background: true }).catch((e) => console.warn("channel info", e));
   },
   channelLink(convId) {
     const c = this.convs.find((x) => x.id === convId);
@@ -400,26 +409,53 @@ export const channelMethods = {
     return c;
   },
 
+  // The post shows at once (a photo with its upload spinner); the upload, signature and sending follow.
+  // A photo post returns before it is sent; a text post once it is signed and handed to the relays.
   async publishChannelPost(convId, { text = "", prepared = null, file: given = null, share = null, shareable = false } = {}) {
-    return this.enqueue(async () => {
-      const c = this.convs.find((x) => x.id === convId);
-      text = text.trim().slice(0, POST_MAX);
-      if (!this.isChannelModerator(c) || c.closed || (!text && !prepared && !given)) return null;
-      let file = given || undefined;
-      if (prepared && !String(prepared.mime || "").startsWith("image/")) return null; // a channel carries text and photos
-      if (prepared) {
-        const { bytes, preview, ...info } = prepared;
-        file = await this.uploadFile(bytes, info);
-        await this.store.set(`file-${file.x}`, bytes);
+    const c = this.convs.find((x) => x.id === convId);
+    text = String(text || "").trim().slice(0, POST_MAX);
+    if (!this.isChannelModerator(c) || c.closed || (!text && !prepared && !given)) return null;
+    if (prepared && !String(prepared.mime || "").startsWith("image/")) return null; // a channel carries text and photos
+    const myKey = keyB64(c.signKey.publicKey);
+    const local = {
+      id: `tmp${newId()}`, ts: Date.now(), mine: true, key: myKey, owner: c.role === "owner" || undefined, author: c.role === "owner" ? "" : this.me?.name || "?",
+      text, share: share || undefined, shareable: shareable || undefined, reactions: {}, status: prepared ? "uploading" : "sending",
+      file: prepared ? { mime: prepared.mime, name: prepared.name, size: prepared.bytes?.length, w: prepared.w, h: prepared.h, preview: prepared.preview } : given || undefined,
+    };
+    c.posts = [...(c.posts || []), local].slice(-MAX_POSTS);
+    this.onChange();
+    const run = (async () => {
+      try {
+        let file = given || undefined;
+        if (prepared) {
+          const { bytes, preview, ...info } = prepared;
+          file = await this.uploadFile(bytes, info); // outside the queue: other work goes on meanwhile
+          await this.store.set(`file-${file.x}`, bytes);
+        }
+        await this.enqueue(async () => {
+          const data = { text, file, sh: share || undefined, os: shareable || undefined, author: myKey, key: myKey };
+          const body = await this._channelSign("post", c, data);
+          Object.assign(local, { id: body.id, ts: body.ts, file });
+          delete local.status;
+          await this._publishChannel(c, "post", body);
+          await this.save();
+        });
+      } catch (e) {
+        console.warn("channel post", e);
+        local.status = "failed";
+        await this.save();
       }
-      const data = { text, file, sh: share || undefined, os: shareable || undefined, author: keyB64(c.signKey.publicKey), key: keyB64(c.signKey.publicKey) };
-      const body = await this._channelSign("post", c, data);
-      const post = { id: body.id, ts: body.ts, mine: true, key: data.key, owner: c.role === "owner" || undefined, author: c.role === "owner" ? "" : this.me?.name || "?", text, file, share: share || undefined, shareable: shareable || undefined, reactions: {} };
-      c.posts = [...(c.posts || []), post].slice(-MAX_POSTS);
-      await this._publishChannel(c, "post", body);
-      await this.save();
-      return post;
-    });
+    })();
+    if (!prepared) await run;
+    return local;
+  },
+  // A post that could not be sent: the author removes it from this device.
+  async dropUnsentChannelPost(convId, postId) {
+    const c = this.convs.find((x) => x.id === convId);
+    if (!c?.posts?.some((p) => p.id === postId && p.status === "failed")) return false;
+    c.posts = c.posts.filter((p) => p.id !== postId);
+    await this.save();
+    return true;
   },
   async relayPostToChannel(convId, postId, channelConvId) {
     const from = this.convs.find((x) => x.id === convId), p = this.findPost(from, postId), c = this.convs.find((x) => x.id === channelConvId);
@@ -688,6 +724,8 @@ export const channelMethods = {
   },
   loadStoredChannel(c) {
     withNoMessages(c);
+    // The app stopped while a post was going out: it was not sent (its photo preview is gone too).
+    for (const p of c.posts || []) if (p.status === "uploading" || p.status === "sending") { p.status = "failed"; if (p.file) delete p.file.preview; }
     c.key = unb64(c.key);
     if (c.signKey) c.signKey = { signKey: unb64(c.signKey.signKey), publicKey: unb64(c.signKey.publicKey) };
     if (c.reactionKey) c.reactionKey = { signKey: unb64(c.reactionKey.signKey), publicKey: unb64(c.reactionKey.publicKey) };

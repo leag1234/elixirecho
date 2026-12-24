@@ -1196,6 +1196,7 @@ export default {
   "channel.close": "Close channel",
   "channel.closeConfirm": "Close this channel? Subscribers will see that it is closed.",
   "channel.closed": "This channel was closed.",
+  "channel.savedSent": "Saved. Readers get it within a few seconds.",
   "channel.editTitle": "Name and description",
   "channel.aboutLabel": "Description",
   "channel.aboutPlaceholder": "What is this channel for?",

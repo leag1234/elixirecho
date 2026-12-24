@@ -1187,6 +1187,7 @@ export default {
   "channel.close": "关闭频道",
   "channel.closeConfirm": "关闭这个频道？订阅者会看到它已关闭。",
   "channel.closed": "这个频道已关闭。",
+  "channel.savedSent": "已保存。订阅者几秒内就会收到。",
   "channel.editTitle": "名称和简介",
   "channel.aboutLabel": "简介",
   "channel.aboutPlaceholder": "这个频道是做什么的？",

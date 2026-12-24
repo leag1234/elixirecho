@@ -1624,7 +1624,7 @@ function renderConvSheet() {
     h("button", { type: "button", class: "danger", onclick: async () => { ui.convSheet = null; if (view.id === c.id) view = { name: "home" }; await client.deleteConv(c.id); render(); } }, icon("trash-2"), t("conv.deleteYes")),
     h("button", { type: "button", class: "muted", onclick: close }, t("common.cancel")),
   ] : [
-    h("p", { class: "sheet-preview" }, name),
+    h("p", { class: "sheet-preview no-select" }, name), // the finger that opened the sheet is still down: no text selection
     ...(client.isMuted(c)
       ? [h("button", { type: "button", onclick: async () => { ui.convSheet = null; await client.setMuted(c.id, undefined); render(); } }, icon("bell"), t("conv.unmute"))]
       : ui.convSheet.mute
@@ -2075,7 +2075,8 @@ function renderChannelJoin() {
 const fmtCount = (n) => (n < 1000 ? String(n) : new Intl.NumberFormat(formatLocale(), { notation: "compact", maximumFractionDigits: 1 }).format(n));
 const CHANNEL_TAKE_EMOJI = { insightful: "💡", funny: "😄", touching: "💛", useful: "🧰", aggressive: "😠", dubious: "🤨" }; // as in the Posts tab
 function channelPostItem(c, p) {
-  const canDelete = !c.closed && !p.deleted && (c.role === "owner" || (c.role === "moderator" && p.mine));
+  const pending = !!p.status; // uploading, sending or failed: not in the channel yet
+  const canDelete = !pending && !c.closed && !p.deleted && (c.role === "owner" || (c.role === "moderator" && p.mine));
   const picking = ui.channelPick === p.id;
   const counted = POST_TAKES.filter((e) => (p.reactions?.[e] || []).length);
   const chip = (e, n) => h("button", { type: "button", class: `channel-reaction${p.myReaction === e ? " on" : ""}`, disabled: c.closed, "aria-pressed": String(p.myReaction === e), title: t(`posts.take.${e}`), "aria-label": `${t(`posts.take.${e}`)}${n ? ` (${n})` : ""}`,
@@ -2086,7 +2087,7 @@ function channelPostItem(c, p) {
       // The owner's posts are signed with the channel's name, a moderator's with his own.
       h("span", { class: "channel-author" }, p.owner ? convTitle(c) : p.author),
       // Views: for those who post, how many readers' apps showed it (each counted once, nobody named).
-      client.isChannelModerator(c) && !p.deleted ? h("span", { class: "channel-views", title: t("channel.views", { n: client.channelViews(p) }), "aria-label": t("channel.views", { n: client.channelViews(p) }) },
+      client.isChannelModerator(c) && !p.deleted && !pending ? h("span", { class: "channel-views", title: t("channel.views", { n: client.channelViews(p) }), "aria-label": t("channel.views", { n: client.channelViews(p) }) },
         icon("eye"), h("span", { "aria-hidden": "true" }, fmtCount(client.channelViews(p)))) : null,
       h("span", { class: "channel-time" }, fmtTime(p.ts)),
       canDelete ? h("button", { type: "button", class: "icon-btn small channel-del", "aria-label": t("channel.deletePost"), title: t("channel.deletePost"),
@@ -2094,9 +2095,12 @@ function channelPostItem(c, p) {
     p.deleted ? h("p", { class: "channel-deleted" }, t("channel.postDeleted")) : h("div", { class: "channel-body" },
       p.share ? h("p", { class: "channel-share" }, icon("repeat", "inline"), t("channel.sharedFrom", { name: p.share.n })) : null,
       p.text ? h("p", { class: "channel-text" }, p.text) : null,
-      p.file ? attachment({ file: p.file }) : null),
+      p.file ? attachment({ file: p.file, status: p.status === "uploading" ? "uploading" : undefined }) : null,
+      p.status === "sending" ? h("p", { class: "channel-status" }, t("chat.sending")) : null,
+      p.status === "failed" ? h("p", { class: "channel-status failed" }, t("chat.notSent"), " ",
+        h("button", { type: "button", class: "link", onclick: async () => { await client.dropUnsentChannelPost(c.id, p.id); render(); } }, t("channel.deletePost"))) : null),
     // Reactions: only those someone gave, with their count; the smiley opens the six choices.
-    p.deleted ? null : h("div", { class: "channel-reactions", role: "group", "aria-label": t("channel.reactions") },
+    p.deleted || pending ? null : h("div", { class: "channel-reactions", role: "group", "aria-label": t("channel.reactions") },
       picking ? POST_TAKES.map((e) => chip(e, (p.reactions?.[e] || []).length)) : counted.map((e) => chip(e, p.reactions[e].length)),
       c.closed ? null : h("button", { type: "button", class: `channel-reaction add${picking ? " on" : ""}`, "aria-label": t("channel.react"), title: t("channel.react"), "aria-expanded": String(picking),
         onclick: () => { ui.channelPick = picking ? null : p.id; render(); } }, icon(picking ? "x" : "smile"))));
@@ -2145,7 +2149,8 @@ function renderChannelInfo() {
   return [h("header", { class: "bar" }, back({ name: "chat", id: c.id }), h("h1", {}, t("channel.info"))),
     h("div", { class: "details-head" }, channelAvatar(c, { huge: true }), h("h1", { class: "t-title-l" }, c.name || t("channel.loading")),
       h("p", { class: "t-body-s muted" }, t(c.role === "owner" ? "channel.owner" : c.role === "moderator" ? "channel.moderator" : "channel.subscriber")),
-      c.about ? h("p", { class: "channel-about" }, c.about) : null),
+      c.about ? h("p", { class: "channel-about" }, c.about) : null,
+      c.closed ? h("p", { class: "hint removed" }, t("channel.closed")) : null),
     owner ? h("section", { class: "card" },
       h("p", { class: "section-title" }, t("channel.invite")),
       h("input", { class: "glink-link", readonly: true, value: link, onfocus: (e) => e.target.select() }),
@@ -2183,30 +2188,32 @@ function renderChannelInfo() {
 
 // The owner: the channel's name and description, for every reader.
 function channelEditCard(c) {
-  const saved = h("p", { class: "ok-text", hidden: ui.channelSaved !== c.id }, t("settings.saved"));
-  const name = h("input", { id: "chname", maxlength: 60, required: true, value: c.name || "", oninput: () => { saved.hidden = true; } });
-  const about = h("textarea", { id: "chabout", maxlength: 500, rows: 3, placeholder: t("channel.aboutPlaceholder"), oninput: () => { saved.hidden = true; } });
+  const done = ui.channelSaved === c.id;
+  const saved = h("p", { class: "ok-text", role: "status", hidden: !done }, icon("check", "inline"), t("channel.savedSent"));
+  const fresh = () => { if (ui.channelSaved === c.id) { ui.channelSaved = null; saved.hidden = true; btn.replaceChildren(t("settings.save")); btn.classList.remove("done"); } };
+  const name = h("input", { id: "chname", maxlength: 60, required: true, value: c.name || "", oninput: fresh });
+  const about = h("textarea", { id: "chabout", maxlength: 500, rows: 4, placeholder: t("channel.aboutPlaceholder"), oninput: fresh });
+  const btn = h("button", { class: `primary${done ? " done" : ""}`, type: "submit" }, done ? [icon("check", "inline"), t("settings.saved")] : t("settings.save"));
   about.value = c.about || "";
   return h("form", { class: "card", onsubmit: async (e) => {
     e.preventDefault();
     if (!name.value.trim()) return;
-    const btn = e.submitter || e.currentTarget.querySelector("[type=submit]");
     btn.disabled = true;
     const ok = await client.editChannel(c.id, { name: name.value, about: about.value });
     btn.disabled = false;
-    if (ok) { ui.channelSaved = c.id; render(); }
+    if (ok) { ui.channelSaved = c.id; buzz(8); render(); }
   } },
     h("p", { class: "section-title" }, t("channel.editTitle")),
     h("label", { for: "chname" }, t("channel.nameLabel")), name,
     h("label", { for: "chabout" }, t("channel.aboutLabel")), about,
-    h("div", { class: "actions" }, h("button", { class: "primary", type: "submit" }, t("settings.save"))),
+    h("div", { class: "actions" }, btn),
     saved);
 }
 
 // The owner: the channel's picture (an emoji or a photo), as for a group.
 function channelPicCard(c) {
   let chosen = c.pic?.d ? null : c.pic?.a || null, photo = c.pic?.d || null;
-  const saved = h("p", { class: "ok-text", hidden: ui.picSaved !== c.id }, t("settings.saved"));
+  const saved = h("p", { class: "ok-text", role: "status", hidden: ui.picSaved !== c.id }, icon("check", "inline"), t("channel.savedSent"));
   const chooser = picChooser(chosen, photo, (a, d) => { chosen = a; photo = d; ui.picSaved = null; saved.hidden = true; }, { selfie: false });
   return h("section", { class: "card group-pic" },
     h("p", { class: "section-title" }, t("channel.picture")),
@@ -2215,7 +2222,7 @@ function channelPicCard(c) {
       e.target.disabled = true;
       const ok = await client.editChannel(c.id, { pic: chosen || photo ? { avatar: chosen, photo } : null });
       e.target.disabled = false;
-      if (ok) { ui.picSaved = c.id; render(); }
+      if (ok) { ui.picSaved = c.id; buzz(8); render(); }
     } }, t("settings.save")),
     saved,
     h("p", { class: "hint" }, t("channel.pictureHint")));

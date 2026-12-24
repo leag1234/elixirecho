@@ -454,6 +454,8 @@ video.att-img { width: min(100%, 18rem); }
 
 /* --- sheets and panels ------------------------------------------------------------------------ */
 .sheet-backdrop { position: fixed; inset: 0; z-index: 20; background: var(--scrim); display: flex; align-items: flex-end; justify-content: center; animation: fade-in var(--dur-2) linear; }
+/* A long press opens a sheet under the finger: its title must not start a text selection. */
+.no-select, .sheet-backdrop .sheet > button { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .sheet {
   width: 100%; max-width: 30rem; background: var(--surface); color: var(--text); border-radius: var(--radius-l) var(--radius-l) 0 0;
   padding: var(--space-4) var(--space-4) calc(var(--space-6) + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: var(--space-2);
@@ -874,6 +876,8 @@ button.sender { background: none; min-height: 0; border-radius: var(--radius-s, 
 .channel-text { margin: 0; font-size: var(--fs-body); line-height: var(--lh-body); white-space: pre-wrap; overflow-wrap: anywhere; }
 .channel-share { margin: 0; display: flex; align-items: center; gap: var(--space-1); color: var(--text-muted); font-size: var(--fs-label); font-weight: 600; }
 .channel-body .att-img { width: 100%; max-width: 100%; max-height: 60vh; object-fit: cover; border-radius: var(--radius-m); }
+.channel-status { margin: 0; color: var(--text-muted); font-size: var(--fs-label); }
+.channel-status.failed { color: var(--danger); }
 .channel-deleted { margin: 0; color: var(--text-muted); font-style: italic; }
 .channel-reactions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .channel-reaction { display: inline-flex; align-items: center; gap: 0.3rem; min-height: 2rem; border: 1px solid var(--line); border-radius: var(--radius-full); padding: 0 0.6rem; background: transparent; color: var(--text); font: inherit; font-size: var(--fs-label); cursor: pointer; }
@@ -887,7 +891,7 @@ button.sender { background: none; min-height: 0; border-radius: var(--radius-s, 
 .channel-views .i { width: 0.95rem; height: 0.95rem; }
 .channel-list .day { margin: var(--space-2) 0 0; }
 .channel-empty { margin: auto; max-width: 20rem; text-align: center; background: var(--surface); color: var(--text); border-radius: var(--radius-l); padding: var(--space-5) var(--space-4); display: flex; flex-direction: column; align-items: center; gap: var(--space-3); box-shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 6px 20px rgb(0 0 0 / 0.05); }
-.channel-about { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); font-size: var(--fs-body-s); line-height: var(--lh-body-s); }
+.channel-about { margin: 0; hyphens: manual; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); font-size: var(--fs-body-s); line-height: var(--lh-body-s); }
 .channel-dir-item { display: flex; align-items: center; gap: var(--space-1); }
 .channel-dir-item .row { flex: 1; min-width: 0; }
 .channel-dir-about { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
@@ -895,7 +899,8 @@ button.sender { background: none; min-height: 0; border-radius: var(--radius-s, 
 .channel-dir-menu { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-3); }
 .channel-dir-menu button { display: flex; align-items: center; gap: var(--space-2); min-height: 2.5rem; padding: 0 var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-m); background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .channel-dir-menu .section-title { margin: var(--space-1) 0 0; }
-.details-head .channel-about { max-width: 32rem; text-align: center; margin-top: var(--space-2); }
+.details-head .channel-about { align-self: stretch; text-align: start; hyphens: manual; margin-top: var(--space-3); background: var(--surface); border-radius: var(--radius-l); padding: var(--space-3) var(--space-4); } /* written by the owner, line breaks and all: read as written */
+button.primary.done { background: var(--primary-soft); color: var(--on-primary-soft); }
 .channel-empty p { margin: 0; color: var(--text-muted); font-size: var(--fs-body-s); line-height: var(--lh-body-s); }
 .channel-empty-icon { display: grid; place-items: center; width: 3.5rem; height: 3.5rem; border-radius: 50%; background: var(--primary-soft); color: var(--on-primary-soft); }
 .channel-empty-icon .i { width: 1.75rem; height: 1.75rem; }

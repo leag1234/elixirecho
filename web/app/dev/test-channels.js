@@ -43,6 +43,20 @@ try {
   await sleep(1500);
   check(ch(bob).name === "Storm alerts", "a forged channel info is dropped");
 
+  // A photo post shows at once while its photo uploads (slow file server), then goes out; a failed upload says so.
+  const meta = { x: "ab".repeat(32), k: "k".repeat(44), iv: "i".repeat(16), urls: [], size: 1234, name: "storm.jpg", mime: "image/jpeg", w: 10, h: 10 }; // as in test-posts.js
+  alice.uploadFile = async () => { await sleep(1500); return { ...meta }; };
+  const photo = { bytes: new Uint8Array(1234), mime: "image/jpeg", name: "storm.jpg", w: 10, h: 10 };
+  const t0 = Date.now();
+  const shown = await alice.publishChannelPost(cAlice.id, { text: "Radar", prepared: photo });
+  check(Date.now() - t0 < 300 && shown?.status === "uploading" && ch(alice).posts.includes(shown), "a photo post shows at once, marked as uploading");
+  await until(() => ch(bob).posts.some((p) => p.text === "Radar" && p.file?.name === "storm.jpg"), "the photo post reaches readers once uploaded");
+  check(!shown.status && !shown.id.startsWith("tmp"), "the post is marked sent once it went out");
+  alice.uploadFile = async () => { throw new Error("no server"); };
+  const lost = await alice.publishChannelPost(cAlice.id, { text: "Lost", prepared: photo });
+  await until(() => lost.status === "failed", "a failed upload is marked not sent");
+  check(await alice.dropUnsentChannelPost(cAlice.id, lost.id) && !ch(alice).posts.includes(lost), "a post not sent can be removed");
+
   // Views: each reader's app counts once per post, under a random key; only the owner's app keeps the count.
   await bob.channelViewed(ch(bob).id); await carol.channelViewed(ch(carol).id);
   const viewed = () => alice.channelViews(ch(alice).posts.find((p) => p.text === "Take shelter at six"));

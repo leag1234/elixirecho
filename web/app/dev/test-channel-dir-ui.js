@@ -40,6 +40,9 @@ try {
   stranger = await browser("Stranger", 9913);
   await owner.ev(`window.__echo.client.setName("Owner").then(() => { window.__echo.go({ name: "home" }); return 1; })`);
   await stranger.ev(`window.__echo.client.setName("Stranger").then(() => { window.__echo.go({ name: "home" }); return 1; })`);
+  // Both profiles in place before going on (on a busy machine, setting a name can take a while).
+  await owner.wait(`!!window.__echo.client.me && document.querySelectorAll(".tabbar button").length === 3`, "Owner's profile", 40000);
+  await stranger.wait(`!!window.__echo.client.me && document.querySelectorAll(".tabbar button").length === 3`, "Stranger's profile", 40000);
   await owner.ev(`window.__echo.go({ name: "newChannel" }), 1`);
   await owner.wait(`!!document.getElementById("cname")`, "the channel form");
   await owner.ev(`document.getElementById("cname").value = "Café public", document.getElementById("cname").form.requestSubmit(), 1`);
