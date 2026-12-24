@@ -10,6 +10,7 @@ import { updateSigned } from "./update-sig.js";
 import { parseVCards } from "./vcard.js";
 import { Scanner, echoFragment, canScan } from "./scan.js";
 import { createTransfer, markApk, cancelTransfer, transferState, takeTransfer } from "./transfer.js";
+import { POST_TAKES } from "./posts.js";
 
 const params = new URLSearchParams(location.search);
 const profile = params.get("p") || "default"; // dev only: several identities in one browser
@@ -41,7 +42,7 @@ function h(tag, attrs = {}, ...children) {
 const fmtTime = (ts) => new Date(ts).toLocaleTimeString(formatLocale(), { hour: "numeric", minute: "2-digit", hourCycle: hourCycle() });
 const go = (v) => { view = v; render(); };
 const back = (v = { name: "home" }) => h("button", { class: "back icon-btn", "aria-label": t("common.back"), onclick: () => go(v) }, icon("arrow-left"));
-const convTitle = (c) => (c.kind === "group" ? c.name : c.label || c.peerName);
+const convTitle = (c) => (c.kind === "group" || c.kind === "channel" ? c.name : c.label || c.peerName);
 const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
 const canShare = typeof navigator.share === "function";
 // The Echo Android app, and the website it comes from (links opened outside the app point there).
@@ -558,6 +559,7 @@ function bubble(m, o = {}) {
   }
   if (m.kind === "group-invite") return renderGroupInviteMsg(m);
   if (m.kind === "dm-invite") return renderDmInviteMsg(m);
+  if (m.kind === "channel-offer" || m.kind === "channel-answer") return renderChannelOfferMsg(m, o.conv);
   const conv = o.conv;
   const animate = conv && ui.shown.has(conv.id) && !ui.seen.has(m.id) && !reducedMotion();
   const target = m.re && conv ? client.findByRef(conv, m.re) : null;
@@ -1272,7 +1274,7 @@ function stopEditing() {
 function messageList(items, opts = {}) {
   const out = [];
   let prevDay = null;
-  const groupable = (x) => x && !x.nodeType && x.kind !== "system" && x.kind !== "group-invite" && x.kind !== "dm-invite";
+  const groupable = (x) => x && !x.nodeType && !["system", "group-invite", "dm-invite", "channel-offer", "channel-answer"].includes(x.kind);
   const together = (a, b) => groupable(a) && groupable(b) && a.from === b.from && a.sender === b.sender && Math.abs(b.ts - a.ts) < 5 * 60000 && sameDay(a.ts, b.ts);
   items.forEach((m, i) => {
     if (m.nodeType) { out.push(m); return; }
@@ -1436,7 +1438,7 @@ function attachButton(input, onFile, conv = null) {
   } });
   return h("span", { class: "attach-wrap" }, picker,
     h("button", { type: "button", class: "icon-btn attach", "aria-label": t("chat.attachLabel"), title: t("chat.attach"),
-      onclick: () => { if (!conv) { picker.accept = ""; return picker.click(); } ui.panel = { kind: "attach", convId: conv.id }; render(); } }, icon("plus")));
+      onclick: () => { if (!conv) { picker.accept = onFile.accept || ""; return picker.click(); } ui.panel = { kind: "attach", convId: conv.id }; render(); } }, icon("plus")));
 }
 
 // Someone opened a link: read the first message, answer it, join. Also the "waiting" screen.
@@ -1618,10 +1620,11 @@ function renderConvSheet() {
       ? [["conv.mute1h", 3600e3], ["conv.mute8h", 8 * 3600e3], ["conv.muteAlways", null]].map(([k, ms]) =>
           h("button", { type: "button", onclick: async () => { ui.convSheet = null; await client.setMuted(c.id, ms == null ? null : Date.now() + ms); render(); } }, icon("bell-off"), t(k)))
       : [h("button", { type: "button", onclick: () => { ui.convSheet.mute = true; render(); } }, icon("bell-off"), t("conv.mute"))]),
+    c.kind === "channel" ? h("button", { type: "button", onclick: () => { ui.convSheet = null; go({ name: "channelInfo", id: c.id }); } }, icon("info"), t("channel.info")) : null,
     client.canRename(c) ? h("button", { type: "button", onclick: () => { ui.convSheet.rename = true; render(); } }, icon("pencil"), t("conv.rename")) : null,
-    h("button", { type: "button", onclick: () => { ui.convSheet = null; ui.searchQ = ""; go({ name: "search", id: c.id }); } }, icon("search"), t("conv.search")),
+    c.kind !== "channel" ? h("button", { type: "button", onclick: () => { ui.convSheet = null; ui.searchQ = ""; go({ name: "search", id: c.id }); } }, icon("search"), t("conv.search")) : null,
     h("button", { type: "button", onclick: async () => { ui.convSheet = null; await client.setArchived(c.id, !c.archived); render(); } }, icon("archive"), t(c.archived ? "conv.unarchive" : "conv.archive")),
-    h("button", { type: "button", class: "danger", onclick: () => { ui.convSheet.confirm = true; render(); } }, icon("trash-2"), t("conv.delete")),
+    c.kind !== "channel" ? h("button", { type: "button", class: "danger", onclick: () => { ui.convSheet.confirm = true; render(); } }, icon("trash-2"), t("conv.delete")) : null,
     h("button", { type: "button", class: "muted", onclick: close }, t("common.cancel")),
   ];
   return h("div", { class: "sheet-backdrop", onclick: (e) => { if (e.target === e.currentTarget && !justOpened()) close(); } },
@@ -1651,8 +1654,8 @@ function renameForm(c, close) {
 }
 function renderArchived() { return renderHome({ archived: true }); }
 function renderHome({ archived = false } = {}) {
-  const lastOf = (c) => c.messages.filter((m) => m.kind !== "system").at(-1);
-  const all = client.convs.slice().sort((a, b) => (b.messages.at(-1)?.ts || b.created) - (a.messages.at(-1)?.ts || a.created));
+  const lastOf = (c) => c.kind === "channel" ? (c.posts || []).at(-1) : c.messages.filter((m) => m.kind !== "system").at(-1);
+  const all = client.convs.slice().sort((a, b) => (lastOf(b)?.ts || b.created) - (lastOf(a)?.ts || a.created));
   const items = all.filter((c) => !!c.archived === archived);
   const archivedCount = archived ? 0 : all.length - items.length;
   const pending = archived ? [] : client.invites.filter((i) => i.status === "pending" && i.kind !== "group");
@@ -1660,11 +1663,12 @@ function renderHome({ archived = false } = {}) {
   const declined = archived ? [] : client.joins.filter((j) => j.status === "declined"); // a group link's admin said no
   const preview = (c) => {
     const m = lastOf(c);
-    if (!m) { const last = c.messages.at(-1); return [(last && sysText(last)) || t("home.convOpened")]; }
-    const who = c.kind === "group" && m.from === "peer" ? t("home.senderPrefix", { name: m.sender }) : "";
+    if (!m) { const last = c.kind === "channel" ? null : c.messages.at(-1); return [(last && sysText(last)) || t(c.kind === "channel" ? "channel.noPosts" : "home.convOpened")]; }
+    const who = c.kind === "channel" ? (m.owner ? "" : t("channel.previewBy", { name: m.author })) : c.kind === "group" && m.from === "peer" ? t("home.senderPrefix", { name: m.sender }) : "";
     const tick = m.from === "me" && m.status !== "other-device" ? h("span", { class: `ticks${m.delivery === "r" ? " read" : ""}` }, icon(m.delivery ? "check-check" : "check")) : null;
     if (m.kind === "group-invite") return [tick, t("home.groupInvitePreview", { group: m.g })];
     if (m.kind === "dm-invite") return [who, icon("lock", "inline"), t("dm.snippet")];
+    if (m.kind === "channel-offer" || m.kind === "channel-answer") return [icon("megaphone", "inline"), t("channel.offerPreview", { channel: m.offer?.name || m.channel || "" })];
     const ic = snippetIcon(m);
     return [tick, who, ic ? icon(ic, "inline") : null, m.file || m.poll || m.loc || m.pay ? snippet(m) : m.text];
   };
@@ -1676,11 +1680,12 @@ function renderHome({ archived = false } = {}) {
     h("p", { class: "hint" }, t("archived.hint")),
   ];
   function convRow(c) {
-    const peer = c.kind === "group" ? null : c.people?.find((p) => !p.me);
+    const peer = c.kind === "group" || c.kind === "channel" ? null : c.people?.find((p) => !p.me);
     const last = lastOf(c);
     return h("li", {}, h("button", { class: `row${c.unread ? " unread" : ""}${view.id === c.id ? " active" : ""}`, "aria-current": view.id === c.id ? "true" : null,
       onclick: unlessHeld(() => go({ name: "chat", id: c.id })), ...holdFor(() => { buzz(10); ui.convSheet = { id: c.id }; ui.sheetAt = Date.now(); render(); }) },
-      avatar(convTitle(c), convPic(c, peer), { group: c.kind === "group", verified: c.verified, bot: !!peer?.bot, hue: hueOf(c) }),
+      c.kind === "channel" ? h("span", { class: "avatar tool-icon", "aria-hidden": "true" }, icon("megaphone")) :
+        avatar(convTitle(c), convPic(c, peer), { group: c.kind === "group", verified: c.verified, bot: !!peer?.bot, hue: hueOf(c) }),
       h("span", { class: "row-main" },
         h("span", { class: "row-top" }, h("span", { class: "row-title" }, convTitle(c), peer?.bot ? botTag(peer.bot, peer.fpr) : null, client.isMuted(c) ? h("span", { class: "muted-mark", title: t("conv.muted"), "aria-label": t("conv.muted") }, icon("bell-off", "inline")) : null), h("span", { class: "row-time" }, fmtWhen(last?.ts || c.created))),
         h("span", { class: "row-bottom" }, h("span", { class: "row-sub" }, ...preview(c)),
@@ -1963,6 +1968,148 @@ function renderNewGroup() {
     h("p", { class: "hint" }, t("group.newHint")),
   );
   return [h("header", { class: "bar" }, back(), h("h1", {}, t("home.newGroup"))), form];
+}
+
+function renderNewChannel() {
+  const name = h("input", { id: "cname", maxlength: 60, required: true, placeholder: t("channel.namePlaceholder") });
+  return [h("header", { class: "bar" }, back(), h("h1", {}, t("channel.new"))),
+    h("form", { class: "card", onsubmit: async (e) => {
+      e.preventDefault();
+      if (!name.value.trim()) return;
+      e.submitter.disabled = true;
+      const c = await client.createChannel(name.value.trim());
+      go({ name: "channelInfo", id: c.id });
+    } },
+      h("label", { for: "cname" }, t("channel.nameLabel")), name,
+      h("div", { class: "actions" }, h("button", { class: "primary", type: "submit" }, t("channel.create"))),
+      h("p", { class: "hint" }, t("channel.newHint")))];
+}
+
+function channelHash() {
+  const m = location.hash.match(/[#&]c=([A-Za-z0-9_-]{53,120})/);
+  return m ? m[1] : null;
+}
+
+function renderChannelJoin() {
+  const raw = view.link || channelHash();
+  if (!raw) return go({ name: "home" });
+  if (!ui.channelPeek) {
+    ui.channelPeek = { started: Date.now(), info: null };
+    client.peekChannel(raw).then((p) => { ui.channelPeek.entry = p; render(); }).catch(() => { ui.channelPeek.error = true; render(); });
+  }
+  const info = ui.channelPeek.entry?.info;
+  return [h("header", { class: "bar" }, back(), h("h1", {}, t("channel.joinTitle"))),
+    h("section", { class: "card" },
+      h("p", { class: "section-title" }, icon("megaphone", "inline"), info?.name || t("channel.loading")),
+      h("p", {}, info ? t(info.ownerName ? "channel.joinTextOwner" : "channel.joinText", { name: info.name, owner: info.ownerName }) : ui.channelPeek.error ? t("channel.linkBad") : t("channel.loading")),
+      h("div", { class: "actions" },
+        h("button", { class: "primary", disabled: !info, onclick: async (e) => {
+          e.currentTarget.disabled = true;
+          const c = await client.joinChannel(raw);
+          history.replaceState(null, "", location.pathname);
+          ui.channelPeek = null;
+          go({ name: "chat", id: c.id });
+        } }, t("channel.join")),
+        h("button", { type: "button", onclick: () => { history.replaceState(null, "", location.pathname); ui.channelPeek = null; go({ name: "home" }); } }, t("common.cancel"))))];
+}
+
+const fmtCount = (n) => (n < 1000 ? String(n) : new Intl.NumberFormat(formatLocale(), { notation: "compact", maximumFractionDigits: 1 }).format(n));
+const CHANNEL_TAKE_EMOJI = { insightful: "💡", funny: "😄", touching: "💛", useful: "🧰", aggressive: "😠", dubious: "🤨" }; // as in the Posts tab
+function channelPostItem(c, p) {
+  const canDelete = !c.closed && !p.deleted && (c.role === "owner" || (c.role === "moderator" && p.mine));
+  const picking = ui.channelPick === p.id;
+  const counted = POST_TAKES.filter((e) => (p.reactions?.[e] || []).length);
+  const chip = (e, n) => h("button", { type: "button", class: `channel-reaction${p.myReaction === e ? " on" : ""}`, disabled: c.closed, "aria-pressed": String(p.myReaction === e), title: t(`posts.take.${e}`), "aria-label": `${t(`posts.take.${e}`)}${n ? ` (${n})` : ""}`,
+    onclick: async () => { buzz(8); ui.channelPick = null; await client.reactChannelPost(c.id, p.id, e); render(); } },
+    h("span", { "aria-hidden": "true" }, CHANNEL_TAKE_EMOJI[e] || ""), n ? h("span", { class: "n" }, n) : null);
+  return h("li", { class: "channel-post" },
+    h("div", { class: "channel-post-head" },
+      // The owner's posts are signed with the channel's name, a moderator's with his own.
+      h("span", { class: "channel-author" }, p.owner ? convTitle(c) : p.author),
+      // Views: for those who post, how many readers' apps showed it (each counted once, nobody named).
+      client.isChannelModerator(c) && !p.deleted ? h("span", { class: "channel-views", title: t("channel.views", { n: client.channelViews(p) }), "aria-label": t("channel.views", { n: client.channelViews(p) }) },
+        icon("eye"), h("span", { "aria-hidden": "true" }, fmtCount(client.channelViews(p)))) : null,
+      h("span", { class: "channel-time" }, fmtTime(p.ts)),
+      canDelete ? h("button", { type: "button", class: "icon-btn small channel-del", "aria-label": t("channel.deletePost"), title: t("channel.deletePost"),
+        onclick: async () => { if (!(await ask({ title: t("channel.deletePostConfirm"), ok: t("channel.deletePost"), danger: true }))) return; await client.deleteChannelPost(c.id, p.id); render(); } }, icon("trash-2")) : null),
+    p.deleted ? h("p", { class: "channel-deleted" }, t("channel.postDeleted")) : h("div", { class: "channel-body" },
+      p.share ? h("p", { class: "channel-share" }, icon("repeat", "inline"), t("channel.sharedFrom", { name: p.share.n })) : null,
+      p.text ? h("p", { class: "channel-text" }, p.text) : null,
+      p.file ? attachment({ file: p.file }) : null),
+    // Reactions: only those someone gave, with their count; the smiley opens the six choices.
+    p.deleted ? null : h("div", { class: "channel-reactions", role: "group", "aria-label": t("channel.reactions") },
+      picking ? POST_TAKES.map((e) => chip(e, (p.reactions?.[e] || []).length)) : counted.map((e) => chip(e, p.reactions[e].length)),
+      c.closed ? null : h("button", { type: "button", class: `channel-reaction add${picking ? " on" : ""}`, "aria-label": t("channel.react"), title: t("channel.react"), "aria-expanded": String(picking),
+        onclick: () => { ui.channelPick = picking ? null : p.id; render(); } }, icon(picking ? "x" : "smile"))));
+}
+
+function renderChannel(c) {
+  if (document.visibilityState === "visible") client.markRead(c.id);
+  const titleGo = () => go({ name: "channelInfo", id: c.id });
+  const writer = client.isChannelModerator(c) && !c.closed;
+  const role = c.role === "owner" ? t("channel.owner") : c.role === "moderator" ? t("channel.moderator") : null;
+  const items = [];
+  let prevDay = null;
+  for (const p of c.posts || []) {
+    if (!prevDay || !sameDay(prevDay, p.ts)) { items.push(h("li", { class: "day" }, h("span", {}, dayLabel(p.ts)))); prevDay = p.ts; }
+    items.push(channelPostItem(c, p));
+  }
+  if (!items.length) items.push(h("li", { class: "channel-empty" },
+    h("span", { class: "channel-empty-icon", "aria-hidden": "true" }, icon("megaphone")),
+    h("p", {}, t(writer ? "channel.emptyWriter" : "channel.emptyReader"))));
+  return [
+    h("header", { class: "bar chat-bar" }, back(),
+      h("div", { class: "chat-head" },
+        h("button", { class: "title-button chat-avatar", onclick: titleGo }, h("span", { class: "avatar tool-icon", "aria-hidden": "true" }, icon("megaphone"))),
+        h("button", { class: "title-button chat-name", onclick: titleGo }, h("span", { class: "title t-title-m" }, convTitle(c))),
+        h("span", { class: "mode-line" }, h("span", {}, role ? `${t("channel.kind")} · ${role}` : t("channel.kind"))))),
+    c.closed ? h("p", { class: "hint removed" }, t("channel.closed")) : null,
+    h("ol", { class: "channel-list", role: "log", "aria-live": "polite", "aria-label": t("channel.posts") }, ...items),
+    writer
+      // No conversation passed: no voice message, poll or location here, and the + button picks a photo.
+      ? composer((text) => client.publishChannelPost(c.id, { text }), t("channel.placeholder"), Object.assign((prepared, caption) => client.publishChannelPost(c.id, { text: caption, prepared }), { accept: "image/*" }))
+      // Readers: what this place is, and the one thing they may want to do here.
+      : c.closed ? null : h("div", { class: "channel-foot" },
+        h("span", { class: "channel-foot-text" }, t("channel.readOnly")),
+        h("button", { type: "button", class: "channel-foot-btn", onclick: async () => { await client.setMuted(c.id, client.isMuted(c) ? undefined : null); render(); } },
+          icon(client.isMuted(c) ? "bell" : "bell-off"), t(client.isMuted(c) ? "conv.unmute" : "conv.mute"))),
+  ];
+}
+
+function renderChannelInfo() {
+  const c = client.convs.find((x) => x.id === view.id);
+  if (!c) return go({ name: "home" });
+  const owner = client.isChannelOwner(c), directs = client.convs.filter((d) => d.kind === "direct" && !d.removed);
+  const link = owner ? `${shareBase()}#c=${client.channelLink(c.id)}` : null;
+  const copy = async (btn) => { try { await navigator.clipboard.writeText(link); } catch { return; } btn.textContent = t("glink.copied"); setTimeout(() => { btn.textContent = t("glink.copy"); }, 1500); };
+  return [h("header", { class: "bar" }, back({ name: "chat", id: c.id }), h("h1", {}, t("channel.info"))),
+    h("div", { class: "details-head" }, h("span", { class: "avatar tool-icon huge", "aria-hidden": "true" }, icon("megaphone")), h("h1", { class: "t-title-l" }, c.name || t("channel.loading")),
+      h("p", { class: "t-body-s muted" }, t(c.role === "owner" ? "channel.owner" : c.role === "moderator" ? "channel.moderator" : "channel.subscriber"))),
+    owner ? h("section", { class: "card" },
+      h("p", { class: "section-title" }, t("channel.invite")),
+      h("input", { class: "glink-link", readonly: true, value: link, onfocus: (e) => e.target.select() }),
+      qrNode(link),
+      h("div", { class: "actions" }, h("button", { type: "button", onclick: (e) => copy(e.currentTarget) }, t("glink.copy")),
+        h("button", { type: "button", onclick: async () => { if (navigator.share) { try { await navigator.share({ url: link }); return; } catch (err) { if (err.name === "AbortError") return; } } copy(e.currentTarget); } }, t("glink.share")),
+        h("button", { type: "button", onclick: async (e) => { if (!(await ask({ title: t("channel.rotateConfirm"), ok: t("channel.rotate") }))) return; e.target.disabled = true; await client.rotateChannel(c.id); render(); } }, t("channel.rotate"))),
+      h("p", { class: "hint" }, t("channel.rotateHint"))) : null,
+    h("section", { class: "card" }, h("div", { class: "actions stack" },
+      h("button", { type: "button", onclick: async () => { await client.setMuted(c.id, client.isMuted(c) ? undefined : null); render(); } },
+        icon(client.isMuted(c) ? "bell" : "bell-off"), t(client.isMuted(c) ? "conv.unmute" : "conv.mute")))),
+    owner ? h("section", { class: "card" },
+      h("p", { class: "section-title" }, t("channel.moderators")),
+      h("ul", { class: "people-list" }, c.mods.map((m) => h("li", {}, h("span", { class: "row-main" }, h("span", { class: "row-title" }, m.n)),
+        h("button", { type: "button", class: "link danger", onclick: async () => { await client.removeChannelModerator(c.id, m.k); render(); } }, t("channel.removeModerator"))))),
+      h("p", { class: "section-title" }, t("channel.addModerator")),
+      h("ul", { class: "list" }, directs.map((d) => h("li", {}, h("button", { class: "row", onclick: async (e) => { e.currentTarget.disabled = true; if (await client.offerChannelRole(d.id, c.id, "moderator")) go({ name: "chat", id: d.id }); } },
+        avatar(convTitle(d), d.people?.find((p) => !p.me)?.avatar), h("span", { class: "row-main" }, h("span", { class: "row-title" }, convTitle(d)))))))) : null,
+    owner ? h("section", { class: "card" },
+      h("p", { class: "section-title" }, t("channel.handOver")),
+      h("ul", { class: "list" }, directs.map((d) => h("li", {}, h("button", { class: "row", onclick: async (e) => { if (!(await ask({ title: t("channel.handOverConfirm", { name: convTitle(d) }), ok: t("channel.handOver"), danger: true }))) return; e.currentTarget.disabled = true; if (await client.offerChannelRole(d.id, c.id, "owner")) go({ name: "chat", id: d.id }); } },
+        avatar(convTitle(d), d.people?.find((p) => !p.me)?.avatar), h("span", { class: "row-main" }, h("span", { class: "row-title" }, convTitle(d)))))))) : null,
+    h("section", { class: "card" }, h("div", { class: "actions stack" },
+      c.role !== "owner" ? h("button", { class: "danger-btn", onclick: async () => { await client.leaveChannel(c.id); go({ name: "home" }); } }, t("channel.leave")) : null,
+      owner ? h("button", { class: "danger-btn", onclick: async (e) => { if (!(await ask({ title: t("channel.closeConfirm"), ok: t("channel.close"), danger: true }))) return; e.target.disabled = true; await client.closeChannel(c.id); render(); } }, t("channel.close")) : null))];
 }
 
 // The group's picture, for its creator: an emoji, a photo, or the initial; every member sees it.
@@ -2250,6 +2397,19 @@ async function privateChat(conv, person) {
 // Who wrote a message in a group (their entry in the member list), or null.
 const memberOf = (conv, m) => (conv?.kind === "group" ? Object.values(conv.memberByIndex || {}).find((x) => m.uid?.startsWith(`${x.key}:`)) : null) || null;
 
+// A channel role offered in a 1:1 conversation (moderator, or the channel itself), and the answer.
+function renderChannelOfferMsg(m, conv) {
+  if (m.kind === "channel-answer") return h("li", { class: "system" }, t(m.role === "owner" ? "channel.answerSentOwner" : "channel.answerSentMod", { channel: m.channel || "" }));
+  if (m.from === "me") return h("li", { class: "system" }, t(m.role === "owner" ? "channel.offerSentOwner" : "channel.offerSentMod", { channel: m.channel || "" }));
+  const o = m.offer || {}, owner = o.role === "owner";
+  return h("li", { class: "invite-card" },
+    h("p", {}, icon("megaphone", "inline"), t(owner ? "channel.offerOwner" : "channel.offerMod", { name: m.sender, channel: o.name || "" })),
+    m.done ? h("p", { class: "hint" }, t(m.done === "accepted" ? "channel.offerAccepted" : "channel.offerDeclined"))
+      : h("div", { class: "actions" },
+        h("button", { class: "primary", disabled: !conv, onclick: async (e) => { e.currentTarget.disabled = true; await client.acceptChannelOffer(conv.id, m.id); render(); } }, t("channel.offerAccept")),
+        h("button", { type: "button", disabled: !conv, onclick: async () => { await client.declineChannelOffer(conv.id, m.id); render(); } }, t("channel.offerDecline"))));
+}
+
 function renderGroupInviteMsg(m) {
   if (m.from === "me") return h("li", { class: "system" }, t("group.inviteSentMsg", { group: m.g }));
   const join = client.joins.find((j) => b64u.enc(j.secret) === m.inv.s);
@@ -2288,6 +2448,7 @@ function qrNode(text) {
 function renderChat() {
   const c = client.convs.find((c) => c.id === view.id);
   if (!c) return go({ name: "home" });
+  if (c.kind === "channel") return renderChannel(c);
   if (document.visibilityState === "visible") client.markRead(c.id);
   const group = c.kind === "group";
   const peer = group ? null : c.people?.find((p) => !p.me);
@@ -2993,6 +3154,7 @@ function renderContacts() {
     pick ? h("ul", { class: "list tools" },
       toolRow("user-plus", t("contacts.new"), () => go({ name: "write", from: here })),
       toolRow("users", t("home.newGroup"), () => go({ name: "newgroup" })),
+      toolRow("megaphone", t("channel.new"), () => go({ name: "newChannel" })),
       canScan() ? toolRow("qr-code", t("contacts.scan"), () => go({ name: "scan" })) : null)
     : h("div", { class: "actions contact-actions" },
       canScan() ? h("button", { type: "button", onclick: () => go({ name: "scan" }) }, icon("qr-code", "inline"), t("contacts.scan")) : null,
@@ -3409,7 +3571,7 @@ const wide = matchMedia("(min-width: 900px)");
 const SPLIT_VIEWS = ["home", "chat", "pending", "group", "verify", "contacts", "person", "write"];
 const VIEWS = {
   home: renderHome, archived: renderArchived, compose: renderCompose, send: renderSend, pending: renderPending, join: renderJoin,
-  newgroup: renderNewGroup, group: renderGroup, chat: renderChat, verify: renderVerify, security: renderSecurity,
+  newgroup: renderNewGroup, newChannel: renderNewChannel, channelJoin: renderChannelJoin, channelInfo: renderChannelInfo, group: renderGroup, chat: renderChat, verify: renderVerify, security: renderSecurity,
   member: renderMember, handover: renderHandOver, forward: renderForward, search: renderSearch, linknew: renderLinkNew, linkconfirm: renderLinkConfirm, scan: renderScan, handoff: renderHandoff, transferIn: renderTransferIn, appearance: renderAppearance, contactsAsk: renderContactsAsk, getApp: renderGetApp, contacts: renderContacts, person: renderPerson, write: renderWrite, botinfo: renderBotInfo, about: renderAbout,
 };
 
@@ -3450,6 +3612,8 @@ function render() {
   const oldList = root.querySelector(".messages");
   ui.atBottom = !oldList || lastViewKey !== viewKey() || oldList.scrollHeight - oldList.scrollTop - oldList.clientHeight < 80;
   if (scan && view.name !== "scan") stopScan(); // leaving the scanner turns the camera off
+  const channelInvite = channelHash();
+  if (channelInvite && view.name !== "channelJoin") view = { name: "channelJoin", link: channelInvite };
   const pending = takeInviteFromUrl();
   // In the app: what the browser handed over is all here. Go on to the next step once, from the waiting
   // screen or from the list (Android may have reloaded the app in the background meanwhile).
@@ -4322,7 +4486,7 @@ async function start() {
       go(tin.next === "write" ? (usingContacts() ? writeTarget() : { name: "contactsAsk" }) : onlyOne() || { name: "home" });
     }
   }
-  window.addEventListener("hashchange", () => { if (reinstallAsked() || answerHash() || transferAsked()) return; const tm = fromHash(); if (tm) { if (!client.me) takeIn(tm); return; } if (handoffAsked()) return; if (/[#&][il]=/.test(location.hash)) render(); else takeShared(); });
+    window.addEventListener("hashchange", () => { if (reinstallAsked() || answerHash() || transferAsked()) return; const tm = fromHash(); if (tm) { if (!client.me) takeIn(tm); return; } if (handoffAsked()) return; if (/[#&][ilc]=/.test(location.hash)) render(); else takeShared(); });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && view.name === "chat") render(); });
   window.addEventListener("resize", () => { if (ui.sheet) placeMsgMenu(); }); // the keyboard closing, the phone turned
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && (ui.sheet || ui.emoji || ui.panel)) { ui.sheet = null; ui.emoji = false; ui.panel = null; render(); } });

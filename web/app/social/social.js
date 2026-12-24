@@ -290,14 +290,14 @@ export function mount(ctx) {
       ];
     } else if (s.kind === "share") {
       const { conv, post } = s, delay = shareDelay((post.share?.h || 0) + 1);
-      const targets = groups.filter((g) => g.id !== conv.id);
+      const targets = [...groups.filter((g) => g.id !== conv.id), ...client().convs.filter((c) => c.kind === "channel" && client().isChannelModerator(c) && !c.closed)];
       body = [
         h("h2", {}, ic("repeat"), t("posts.shareTitle")),
         h("div", { class: "so-share-preview" }, avatarOf(conv, post), h("span", {}, post.text.length > 90 ? `${post.text.slice(0, 90)}…` : post.text || t("posts.type.photo"))),
         h("p", { class: `so-why${delay ? " so-delay" : ""}` }, delay ? [ic("clock"), t("posts.shareLater", { delay: delayText(delay) })] : targets.length ? t("posts.shareNow") : t("posts.shareNone")),
         h("div", { class: "so-menu" }, targets.map((g) => h("button", { class: "so-menu-item", type: "button", onclick: async () => {
           st.sheet = null;
-          const shared = await client().sharePost(conv.id, post.id, g.id);
+          const shared = g.kind === "channel" ? await client().relayPostToChannel(conv.id, post.id, g.id) : await client().sharePost(conv.id, post.id, g.id);
           toast(shared ? t("posts.sharedToast", { when: delay ? t("posts.inDelay", { delay: delayText(delay) }) : t("posts.now") }) : t("posts.already"));
         } }, ic("repeat"), g.name))),
       ];

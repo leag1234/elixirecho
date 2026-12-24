@@ -72,6 +72,16 @@ days requested, not guaranteed. Only these two servers currently accept anonymou
 Two STUN servers drawn at random among eight **European** operators (France, Netherlands, Germany,
 Luxembourg) tell each phone its public address; audio and video then go directly between the two phones.
 
+### Information channels
+
+A channel's invite link carries its shared key in the part after `#`, so the web server never sees it.
+Relays receive padded, encrypted events signed with throw-away Nostr keys and can group them by a
+channel tag, but cannot read posts, reactions, or rosters. The owner and moderators sign events inside
+the encrypted payload. Subscribers use random reaction keys; reactions and views are shown as counts only (views to the owner
+and moderators). There is no member list, no subscriber list, and no subscriber count; relays can estimate
+how active an audience is from the number of view events, not who reads. The owner's display name and moderator names
+are part of the channel information and are visible to subscribers.
+
 ### Notifications (only if you turn them on)
 
 The wake-up is empty and encrypted; the push service only learns that this device is woken, and when.

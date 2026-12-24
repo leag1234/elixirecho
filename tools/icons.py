@@ -14,7 +14,7 @@ chart-bar map-pin image file paperclip x shield-check bell wifi-off play pause t
 settings qr-code link mail message-square share-2 user-plus bot chevron-right info smartphone laptop
 key-round palette sun moon monitor ban user-minus external-link rotate-ccw lock user-x package-x
 pencil users navigation camera images file-text circle-alert globe eye square-pen lock-keyhole
-timer eye-off shield archive phone phone-off phone-incoming video video-off mic-off switch-camera volume-2
+timer eye-off shield archive phone phone-off phone-incoming video video-off mic-off switch-camera volume-2 megaphone repeat
 """.split()
 
 APP = pathlib.Path(__file__).resolve().parent.parent / "web" / "app"

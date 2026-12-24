@@ -65,6 +65,8 @@ step "group invitation link" "GROUP LINK OK" $DENO_NET web/app/dev/test-group-li
 step "a device closed while the group changed" "OFFLINE DEVICE OK" $DENO_NET web/app/dev/test-offline-device.js
 step "deleted before it arrived" "EARLY OK" $DENO_NET web/app/dev/test-early.js
 step "posts in groups" "POSTS OK" $DENO_NET web/app/dev/test-posts.js
+step "information channels" "CHANNELS OK" $DENO_NET web/app/dev/test-channels.js
+step "information channel attacks" "CHANNEL ATTACKS OK" $DENO_NET web/app/dev/test-channels-attacks.js
 step "Tor mode: relays and networks" "TOR MIXED OK" $DENO_NET web/app/dev/test-tor-mixed.js
 
 # Browser selftest: a local static server and headless Chrome.
@@ -86,6 +88,7 @@ step "profile photo" "AVATAR OK\|AVATAR SKIPPED" deno run -A --config bots/deno.
 step "edit and delete" "EDIT OK\|EDIT SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-edit-delete.js "http://127.0.0.1:$PORT/app/"
 step "conversation header" "CHAT HEADER OK\|CHAT HEADER SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-chat-header.js "http://127.0.0.1:$PORT/app/"
 step "posts: the screen" "POSTS UI OK\|POSTS UI SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-posts-ui.js "http://127.0.0.1:$PORT/app/"
+step "information channels: the screen" "CHANNELS UI OK\|CHANNELS UI SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-channels-ui.js "http://127.0.0.1:$PORT/app/"
 step "payment requests (euros)" "PAY OK\|PAY SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-pay.js "http://127.0.0.1:$PORT/app/"
 step "links, forwarding, search" "FORWARD OK\|FORWARD SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-forward.js "http://127.0.0.1:$PORT/app/"
 step "notification choices" "NOTIFY SETTINGS OK\|NOTIFY SETTINGS SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-notify-settings.js "http://127.0.0.1:$PORT/app/"

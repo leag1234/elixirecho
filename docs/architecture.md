@@ -108,6 +108,13 @@ encrypted local storage.
 You send it by SMS or email. Your contact opens it in a browser, which fetches the app from the static host,
 reads your sealed first message from the relays, and joins the conversation.
 
+**You publish an information channel.** The owner's device draws a 256-bit channel key and an ML-DSA channel
+signing key. The relay tag is derived from the channel key with HKDF (`oc/v1/channel/tag/events`), and event
+content is sealed with AES-256-GCM using HKDF label `oc/v1/channel/key/event`, then padded into coarse size
+classes. The Nostr event itself is signed by a throw-away key. Inside the sealed payload, the owner or
+moderator signs the event with ML-DSA. Invite links carry the channel key, a 16-byte hash of the owner key,
+and the epoch; rotation, roster, transfer, and close events update the shared state without a member list.
+
 **You call.** The offer and answer travel as MLS messages over the relays (so each side knows it talks to
 the right device). The browsers then connect directly; audio and video never go through a server.
 

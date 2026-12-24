@@ -863,3 +863,35 @@ button.sender { background: none; min-height: 0; border-radius: var(--radius-s, 
 .install-steps li::before { counter-increment: install-step; content: counter(install-step); display: grid; place-items: center; width: 1.35rem; height: 1.35rem; border-radius: 50%; background: var(--primary); color: var(--on-primary); font-size: var(--fs-label); font-weight: 600; }
 .install-steps .step-main { grid-column: 2; font-weight: 700; }
 .install-steps .step-sub { grid-column: 2; font-size: var(--fs-body-s); line-height: var(--lh-body-s); color: var(--text-muted); }
+/* Information channels: posts as cards on the conversation wallpaper, like the Posts tab */
+.channel-list { list-style: none; margin: 0 calc(-1 * var(--gutter)); padding: var(--space-3) var(--gutter); display: flex; flex-direction: column; gap: var(--space-3); overflow-y: auto; flex: 1; min-height: 40vh; overscroll-behavior: contain; }
+.channel-post { background: var(--surface); color: var(--text); border-radius: var(--radius-l); padding: var(--space-3) var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); box-shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 6px 20px rgb(0 0 0 / 0.05); }
+.channel-post-head { display: flex; align-items: center; gap: var(--space-2); }
+.channel-author { font-weight: 700; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.channel-time { color: var(--text-muted); font-size: var(--fs-meta); }
+.channel-post-head .icon-btn { margin-right: calc(-1 * var(--space-2)); }
+.channel-body { display: flex; flex-direction: column; gap: var(--space-2); }
+.channel-text { margin: 0; font-size: var(--fs-body); line-height: var(--lh-body); white-space: pre-wrap; overflow-wrap: anywhere; }
+.channel-share { margin: 0; display: flex; align-items: center; gap: var(--space-1); color: var(--text-muted); font-size: var(--fs-label); font-weight: 600; }
+.channel-body .att-img { width: 100%; max-width: 100%; max-height: 60vh; object-fit: cover; border-radius: var(--radius-m); }
+.channel-deleted { margin: 0; color: var(--text-muted); font-style: italic; }
+.channel-reactions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.channel-reaction { display: inline-flex; align-items: center; gap: 0.3rem; min-height: 2rem; border: 1px solid var(--line); border-radius: var(--radius-full); padding: 0 0.6rem; background: transparent; color: var(--text); font: inherit; font-size: var(--fs-label); cursor: pointer; }
+.channel-reaction.on { border-color: var(--primary); background: var(--primary-soft); color: var(--on-primary-soft); font-weight: 600; }
+.channel-reaction .n { font-variant-numeric: tabular-nums; }
+.channel-reaction:disabled { cursor: default; opacity: 0.6; }
+.channel-reaction.add { color: var(--text-muted); padding: 0 0.5rem; }
+.channel-reaction.add .i { width: 1.1rem; height: 1.1rem; }
+.channel-del { color: var(--text-muted); }
+.channel-views { display: inline-flex; align-items: center; gap: 0.25rem; color: var(--text-muted); font-size: var(--fs-meta); font-variant-numeric: tabular-nums; }
+.channel-views .i { width: 0.95rem; height: 0.95rem; }
+.channel-list .day { margin: var(--space-2) 0 0; }
+.channel-empty { margin: auto; max-width: 20rem; text-align: center; background: var(--surface); color: var(--text); border-radius: var(--radius-l); padding: var(--space-5) var(--space-4); display: flex; flex-direction: column; align-items: center; gap: var(--space-3); box-shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 6px 20px rgb(0 0 0 / 0.05); }
+.channel-empty p { margin: 0; color: var(--text-muted); font-size: var(--fs-body-s); line-height: var(--lh-body-s); }
+.channel-empty-icon { display: grid; place-items: center; width: 3.5rem; height: 3.5rem; border-radius: 50%; background: var(--primary-soft); color: var(--on-primary-soft); }
+.channel-empty-icon .i { width: 1.75rem; height: 1.75rem; }
+.channel-foot { display: flex; align-items: center; gap: var(--space-3); margin: 0 calc(-1 * var(--gutter)); padding: var(--space-3) var(--gutter); padding-bottom: max(var(--space-3), env(safe-area-inset-bottom)); background: var(--bar); }
+.channel-foot-text { flex: 1; color: var(--text-muted); font-size: var(--fs-body-s); }
+.channel-foot-btn { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); min-height: 2.75rem; padding: 0 var(--space-4); border: 0; border-radius: var(--radius-full); background: var(--primary-soft); color: var(--on-primary-soft); font: inherit; font-weight: 600; cursor: pointer; }
+.channel-foot-btn .i { width: 1.1rem; height: 1.1rem; }
+.avatar.tool-icon.huge { width: 72px; height: 72px; font-size: 30px; }

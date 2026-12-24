@@ -34,6 +34,7 @@ import { MeshRelay } from "./mesh.js";
 // A relay on the internet took it (not only the Bluetooth relay of offline mode).
 const netOk = (acks) => (acks || []).some((a) => a.ok && !String(a.relay || "").startsWith("mesh:"));
 import { POST_KINDS, cleanPostPayload, cleanArchivedPosts, postMethods } from "./posts.js";
+import { channelMethods } from "./channels.js";
 import { encryptAndUpload, downloadAndDecrypt, BLOSSOM_SERVERS, MAX_FILE_BYTES } from "./media.js";
 import { cleanPushTarget, sendWake } from "./push.js";
 
@@ -429,6 +430,15 @@ function cleanPayloadOf(m, now) {
     const file = cleanFile(m.file);
     return file ? { id: m.id, ts, t: m.t, file, text: str(m.text, 4000) || "", re: cleanRef(m.re) || undefined, fw: m.fw === true || undefined } : null;
   }
+  if (m.t === "channel-offer") {
+    const key = typeof m.key === "string" && m.key.length === 44 ? m.key : null;
+    if (!key || !/^[0-9a-f]{32}$/.test(m.ch) || !["moderator", "owner"].includes(m.role) || !nameStr(m.name, 60)) return null;
+    return { id: m.id, ts, t: m.t, ch: m.ch, role: m.role, key, name: nameStr(m.name, 60), epoch: Number.isInteger(m.ep) && m.ep >= 0 ? m.ep : 0, ownerHash: typeof m.ownerHash === "string" && m.ownerHash.length === 22 ? m.ownerHash : null, owner: typeof m.owner === "string" && m.owner.length < 3000 ? m.owner : null };
+  }
+  if (m.t === "channel-answer") {
+    if (!/^[0-9a-f]{32}$/.test(m.ch) || typeof m.key !== "string" || m.key.length > 3000) return null;
+    return { id: m.id, ts, t: m.t, ch: m.ch, key: m.key };
+  }
   if (m.t === "react") {
     const to = cleanRef(m.to);
     return to ? { id: m.id, ts, t: m.t, to, e: REACTIONS.includes(m.e) ? m.e : null } : null;
@@ -734,12 +744,16 @@ export class Client {
     this.invites = (await this.store.get("invites")) || []; // as inviter
     this.joins = (await this.store.get("joins")) || []; // as invitee, waiting for welcome
     this.convs = (await this.store.get("convs")) || [];
+    for (const c of this.convs) if (c.kind === "channel") this.loadStoredChannel(c);
+    this.channelPeeks = new Map();
+    this.channelOffers = {};
     this.seen = new Set((await this.store.get("seen")) || []);
     this.links = (await this.store.get("links")) || []; // linked devices (see "linked devices" below)
     this.prefs = { notify: false, preview: false, readReceipts: true, ...((await this.store.get("prefs")) || {}) };
     this.pushTarget = (await this.store.get("pushTarget")) || null;
     // Data saved by the first version (1:1 only, no member list).
     for (const c of this.convs) {
+      if (c.kind === "channel") continue;
       if (c.kind && c.members && c.codeVersion === 2 && c.codeEmoji && c.people) continue; // else: fields added later
       c.kind ||= "direct";
       if (c.codeVersion !== 2) c.verified = false; // the safety code changed definition: compare again
@@ -1389,8 +1403,14 @@ export class Client {
   async shareConvs(link, convs) {
     if (!link.confirmed) return;
     const entries = [];
+    const channels = [];
     for (const conv of convs) {
       if (conv.removed || link.shared.includes(conv.id)) continue;
+      if (conv.kind === "channel") {
+        channels.push(this.serializeChannel(conv));
+        link.shared.push(conv.id);
+        continue;
+      }
       const state = this.loadState(conv);
       const mine = getOwnLeafNode(state);
       if (credentialOf(mine).o) continue; // we are a linked device here ourselves: only the original device certifies
@@ -1413,7 +1433,11 @@ export class Client {
       link.devices[conv.id] = hex(sig.publicKey);
       await this.request(conv, { type: "device-add", kp: b64(kpMsg), key: hex(sig.publicKey), wt: link.wtOut, wk: link.wkOut });
     }
-    if (!entries.length) return;
+    if (channels.length) {
+      const meta = await encryptAndUpload(te.encode(JSON.stringify({ v: 1, channels })), { name: "channels", mime: "application/octet-stream" });
+      await this.publishLink(link, { t: "channels", a: meta, n: channels.length });
+    }
+    if (!entries.length) return channels.length > 0;
     // History and keys in one archive: encrypted with a fresh key that only travels in the channel.
     const meta = await encryptAndUpload(te.encode(JSON.stringify({ v: 1, convs: entries })), { name: "archive", mime: "application/octet-stream" });
     await this.publishLink(link, { t: "share", a: meta, n: entries.length });
@@ -1454,7 +1478,7 @@ export class Client {
     // New device: what comes from the other side is opened only once the person has seen the same code on
     // both screens (someone who saw the QR code may have answered first, and would plant conversations or
     // contacts). Not for the move from this phone's browser to the app: no QR code, nothing to compare.
-    if (link.role === "new" && !link.confirmed && !link.sameDevice && ["share", "book", "joins", "handoff-done"].includes(body?.t)) {
+    if (link.role === "new" && !link.confirmed && !link.sameDevice && ["share", "book", "joins", "handoff-done", "channels"].includes(body?.t)) {
       link.held = [...(link.held || []), body].slice(-200);
       await this.save();
       return;
@@ -1464,6 +1488,7 @@ export class Client {
   async onLinkBody(link, body) {
     if (body?.t === "share") { await this.onLinkShare(link, body); link.gotShares = (link.gotShares || 0) + 1; }
     if (body?.t === "book") await this.onLinkBook(link, body);
+    if (body?.t === "channels") await this.onLinkChannels(link, body);
     if (body?.t === "unlinked") await this.onBook?.(null, link); // the other device unlinked this one: its contacts go
     if (body?.t === "joins") { await this.onLinkJoins(link, body); link.gotJoins = (link.gotJoins || 0) + (Array.isArray(body.joins) ? body.joins.length : 0); }
     if (body?.t === "handoff-done" && link.role === "new") {
@@ -1646,7 +1671,7 @@ export class Client {
   async save() {
     await this.store.set("invites", this.invites);
     await this.store.set("joins", this.joins);
-    await this.store.set("convs", this.convs);
+    await this.store.set("convs", this.convs.map((c) => c.kind === "channel" ? this.serializeChannel(c) : c));
     await this.store.set("links", this.links);
     await this.store.set("seen", [...this.seen].slice(-5000));
     this.onChange();
@@ -2061,10 +2086,13 @@ export class Client {
       filters.push({ kinds: [KIND], "#h": [j.welcomeTag], since: Math.floor(j.created / 1000) - 600 });
     for (const c of this.convs.filter((c) => this.onNet(c)))
       filters.push({ kinds: [KIND, EPH_KIND], "#h": [c.tag, this.ctlTag(c), c.rejoin?.wt].filter(Boolean), since: Math.floor(c.created / 1000) - 3 * 86400 });
+    for (const c of this.convs.filter((c) => c.kind === "channel" && this.onNet(c) && !c.closed && !c.left))
+      filters.push({ kinds: [KIND], "#h": [c.tag, ...(c.oldTags || [])].filter(Boolean), since: Math.floor(c.created / 1000) - 30 * 86400 });
     for (const l of this.links)
       filters.push({ kinds: [KIND], "#h": [l.tagIn, l.wtIn], since: Math.floor(l.created / 1000) - 600 });
     this.subscribedTags = new Set(filters.flatMap((f) => f["#h"]));
     for (const tag of this.peeks.keys()) this.subscribedTags.add(tag);
+    for (const tag of this.channelPeeks.keys()) this.subscribedTags.add(tag);
     // By 20 filters at most per subscription: some relays refuse more (relay.snort.social: "too many
     // filters (max 20)"), which left a device with many conversations without that relay at all.
     this.eose = new Map(); // relay → the subscriptions for which it sent everything it stored
@@ -2082,6 +2110,8 @@ export class Client {
   subscribePeeks() {
     if (this.peeks.size) this.pool.subscribe("peek", [{ kinds: [KIND], "#h": [...this.peeks.keys()], since: Math.floor(Date.now() / 1000) - 30 * 86400 }]);
     else if (this.pool.subs.has("peek")) this.pool.unsubscribe("peek");
+    if (this.channelPeeks.size) this.pool.subscribe("channel-peek", [{ kinds: [KIND], "#h": [...this.channelPeeks.keys()], since: Math.floor(Date.now() / 1000) - 30 * 86400 }]);
+    else if (this.pool.subs.has("channel-peek")) this.pool.unsubscribe("channel-peek");
   }
 
   // --- Alice: create an invitation, optionally with a first message, optionally into a group -----
@@ -2400,7 +2430,9 @@ export class Client {
     if (evt.kind === EPH_KIND && Date.now() / 1000 - evt.created_at > (this.strictDeliveryMs ?? 20000) / 1000) { this.seen.add(evt.id); return; }
     const inv = this.invites.find((i) => i.joinTag === h);
     const join = this.joins.find((j) => j.welcomeTag === h && (j.status === "waiting" || (j.zw && j.status === "joined")));
-    const conv = this.convs.find((c) => c.tag === h);
+    const channel = this.convs.find((c) => c.kind === "channel" && (c.tag === h || (c.oldTags || []).includes(h)));
+    const conv = !channel && this.convs.find((c) => c.tag === h);
+    const channelPeek = !channel && this.channelPeeks.get(h);
     const ctl = !conv && this.convs.find((c) => this.ctlTag(c) === h);
     const rejoin = !conv && !ctl && this.convs.find((c) => c.rejoin?.wt === h);
     const hello = this.peeks.has(h) || this.joins.some((j) => j.helloTag === h);
@@ -2408,10 +2440,12 @@ export class Client {
     this.seen.add(evt.id);
     if (inv) await this.onJoin(inv, evt);
     else if (join) await this.onWelcome(join, evt);
+    else if (channel) await this.onChannelEvent(channel, evt);
     else if (conv) await this.onGroupMessage(conv, evt.content);
     else if (ctl) await this.onControl(ctl, evt);
     else if (rejoin) await this.onRejoinWelcome(rejoin, evt);
     else if (hello) await this.onHello(h, evt);
+    else if (channelPeek) await this.onChannelPeek(channelPeek, evt);
     else if (link) await this.onLinkEvent(link, h, evt);
     await this.save();
   }
@@ -3242,6 +3276,8 @@ export class Client {
       // again, later); the sender's, inside the encryption, is. Too old: never shown (2 minutes of clock skew).
       if (m.x && now - m.ts > (this.strictDeliveryMs ?? 20000) + 120000) return;
       if (m.t === "dm-invite" || m.t === "dm-stale") return this.onDm(conv, sender, m, res.newState);
+      if (m.t === "channel-offer") return this._onChannelOffer(conv, sender, m);
+      if (m.t === "channel-answer") return this._onChannelAnswer(conv, sender, m);
       if (["react", "rcpt", "edit", "del", "press", "vote", "poll-close", "paid", "pay-close", "loc-update", "strict", "gone", "push", "call", "prof", "gpic", "gname", "rejoin"].includes(m.t)) return this.onMeta(conv, sender, m);
       if (POST_KINDS.includes(m.t)) return this.onPost(conv, sender, m, res.newState);
       // Ids are chosen by senders: de-duplicate per sender key, so nobody can shadow someone else's message.
@@ -3719,6 +3755,7 @@ export class Client {
     const now = Date.now();
     let purged = false;
     for (const conv of this.convs) {
+      if (conv.kind === "channel") continue;
       const doomed = conv.messages.filter((x) => x.eph && (
         x.eph.seen ? now > x.eph.seen + x.eph.ttl * (this.ephUnitMs ?? 1000) : now > x.eph.at + EPH_MAX_MS));
       if (doomed.length) this.erase(conv, doomed);
@@ -3840,6 +3877,7 @@ export class Client {
   async markRead(convId) {
     const c = this.convs.find((c) => c.id === convId);
     if (!c) return;
+    if (c.kind === "channel") { this.channelViewed(c.id); if (c.unread) { c.unread = 0; await this.save(); } return; }
     const refs = [];
     let started = false;
     for (const m of c.messages) if (m.eph && !m.eph.seen && m.from === "peer") { m.eph.seen = Date.now(); started = true; }
@@ -3861,3 +3899,4 @@ export class Client {
 }
 
 Object.assign(Client.prototype, postMethods); // posts in groups: posts.js
+Object.assign(Client.prototype, channelMethods); // information channels: channels.js
