@@ -14,7 +14,7 @@ info screen then shows the invite link, its QR code, and the owner's tools.
 - **Moderator**: posts, relays a group post only when its author allowed sharing, and can delete their own
   posts. A moderator cannot delete someone else's post, change the link, or name moderators.
 - **Subscriber**: reads and reacts. Subscribers do not see each other, and the owner does not learn who
-  subscribed. There is no member list or subscriber count.
+  subscribed. There is no member list; the owner and moderators see how many subscribers there are.
 
 ## The invite link
 
@@ -75,6 +75,17 @@ Inside the sealed content, posts, deletes, rosters, rotations, transfers, and cl
 ML-DSA channel signing keys. Readers accept only the current owner and current moderators. Reactions use a
 random per-channel key and are shown only as counts, never with names.
 
+## Subscribers
+
+The owner and moderators see how many people are in the channel: "N subscribers" in the channel's info
+and its header. A reader's app says it is here when it joins, then again every week while the channel
+stays on the device, and says goodbye when it leaves; each time in one sealed event signed with its random
+per-channel key, so the count names nobody. The number is the apps heard from in the last 30 days: someone
+who uninstalled Echo drops out after a month, and a person reading on two linked devices counts once.
+Anyone holding the channel key could count these events too; relays see one small event per reader per
+week, so they can estimate a channel's size, not who reads it. A new owner after a hand-over starts from
+zero and has the full count within a week.
+
 ## Views
 
 The owner and moderators see, under each post, how many readers' apps showed it. When a channel is on
@@ -88,7 +99,7 @@ it is.
 
 - Relays are asked to keep events for 30 days, as with Posts. A new subscriber sees only what is still there.
 - Text and photos follow the same limits as Posts; photos use the same encrypted Blossom path.
-- A determined spammer with many reaction keys can inflate reaction and view counts. One key still counts
+- A determined spammer with many reaction keys can inflate reaction, view and subscriber counts. One key still counts
   once per post: one reaction (a new one replaces the old one) and one view.
 - The owner's name and moderator names are part of the channel information and are visible to subscribers.
 - Closing a channel tells subscribers that it is closed and stops polling, but does not erase old relay events.

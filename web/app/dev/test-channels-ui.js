@@ -89,6 +89,7 @@ try {
   await carol.ev(`window.__echo.go({ name: "channelInfo", id: window.__echo.client.convs.find((c) => c.kind === "channel").id }), 1`);
   await carol.wait(`document.body.innerText.includes("Alertes météo") && document.body.innerText.includes("Les alertes de la vallée")`, "the reader's info screen");
   if (await carol.ev(`!!document.getElementById("chname")`)) throw new Error("a reader can edit the channel");
+  await bob.wait(`document.body.innerText.includes("1 abonné")`, "the owner sees one subscriber");
   await bob.shot("5-owner-info");
   await carol.shot("6-reader-info");
 

@@ -794,6 +794,7 @@ export class Client {
     this.pool.start();
     await this.resubscribe();
     this.renewChannelListings().catch((e) => console.warn("channel listings", e));
+    this.renewChannelPresence().catch((e) => console.warn("channel presence", e));
     // A shared group link's hello expires on the relays: publish it again so the link keeps working.
     for (const inv of this.invites.filter((i) => i.shared && i.kind === "group" && this.onNet(i))) {
       try { await this.republishGroupHello(inv); } catch (e) { console.warn("group hello", e); }

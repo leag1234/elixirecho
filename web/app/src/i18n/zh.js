@@ -1187,6 +1187,8 @@ export default {
   "channel.close": "关闭频道",
   "channel.closeConfirm": "关闭这个频道？订阅者会看到它已关闭。",
   "channel.closed": "这个频道已关闭。",
+  "channel.subscribers": { "other": "{n} 位订阅者" },
+  "channel.subscribersHint": "过去 30 天内加入并活跃的应用数量。你只能看到数量，永远看不到是谁。",
   "channel.savedSent": "已保存。订阅者几秒内就会收到。",
   "channel.editTitle": "名称和简介",
   "channel.aboutLabel": "简介",

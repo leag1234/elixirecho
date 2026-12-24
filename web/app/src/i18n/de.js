@@ -1188,6 +1188,8 @@ export default {
   "channel.close": "Kanal schließen",
   "channel.closeConfirm": "Diesen Kanal schließen? Abonnenten sehen, dass er geschlossen ist.",
   "channel.closed": "Dieser Kanal wurde geschlossen.",
+  "channel.subscribers": { "one": "{n} Abonnent", "other": "{n} Abonnenten" },
+  "channel.subscribersHint": "Apps, die dem Kanal beigetreten und in den letzten 30 Tagen aktiv waren. Sie sehen, wie viele, nie wer.",
   "channel.savedSent": "Gespeichert. Die Abonnenten erhalten es in wenigen Sekunden.",
   "channel.editTitle": "Name und Beschreibung",
   "channel.aboutLabel": "Beschreibung",

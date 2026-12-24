@@ -43,6 +43,15 @@ try {
   await sleep(1500);
   check(ch(bob).name === "Storm alerts", "a forged channel info is dropped");
 
+  // Subscribers: each reader's app says it is here (anonymously); the owner counts them, readers do not.
+  await until(() => alice.channelSubscribers(ch(alice)) === 2, "the owner counts two subscribers");
+  check(!JSON.stringify(ch(alice).audience).includes("Bob") && bob.channelSubscribers(ch(bob)) === 0, "the count names nobody, and readers do not keep it");
+  const extra = await client("Extra");
+  await extra.joinChannel(alice.channelLink(cAlice.id));
+  await until(() => alice.channelSubscribers(ch(alice)) === 3, "a new subscriber is counted");
+  await extra.leaveChannel(ch(extra).id);
+  await until(() => alice.channelSubscribers(ch(alice)) === 2, "a subscriber who leaves is no longer counted");
+
   // A photo post shows at once while its photo uploads (slow file server), then goes out; a failed upload says so.
   const meta = { x: "ab".repeat(32), k: "k".repeat(44), iv: "i".repeat(16), urls: [], size: 1234, name: "storm.jpg", mime: "image/jpeg", w: 10, h: 10 }; // as in test-posts.js
   alice.uploadFile = async () => { await sleep(1500); return { ...meta }; };

@@ -876,6 +876,9 @@ button.sender { background: none; min-height: 0; border-radius: var(--radius-s, 
 .channel-text { margin: 0; font-size: var(--fs-body); line-height: var(--lh-body); white-space: pre-wrap; overflow-wrap: anywhere; }
 .channel-share { margin: 0; display: flex; align-items: center; gap: var(--space-1); color: var(--text-muted); font-size: var(--fs-label); font-weight: 600; }
 .channel-body .att-img { width: 100%; max-width: 100%; max-height: 60vh; object-fit: cover; border-radius: var(--radius-m); }
+.channel-count-n { margin: 0; display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-title-s); font-weight: 700; font-variant-numeric: tabular-nums; }
+.channel-count-n .i { width: 1.3rem; height: 1.3rem; color: var(--text-muted); }
+.channel-count .hint { margin: var(--space-1) 0 0; }
 .channel-status { margin: 0; color: var(--text-muted); font-size: var(--fs-label); }
 .channel-status.failed { color: var(--danger); }
 .channel-deleted { margin: 0; color: var(--text-muted); font-style: italic; }

@@ -24,6 +24,10 @@ const cleanChannelPic = (p) => { if (!p || typeof p !== "object") return null; c
 const cleanAbout = (v) => (str(v, ABOUT_MAX) || "").trim();
 // Views: a reader's app says once which posts it showed, under its random reaction key (never who it is).
 const MAX_SEEN_IDS = 50, MAX_VIEWERS = 5000, SEEN_EVERY_MS = 10000;
+// Subscribers: each reader's app says "here" under its random per-channel key when it joins, then again
+// every week while the channel stays on the device, and "bye" when it leaves. The owner and moderators
+// count the distinct keys heard from in the last 30 days: how many, never who.
+const HERE_EVERY_MS = 7 * 86400000, HERE_WINDOW_MS = 30 * 86400000, MAX_AUDIENCE = 50000;
 
 async function hkdf(secret, label, len = 32) {
   const k = await crypto.subtle.importKey("raw", secret, "HKDF", false, ["deriveBits"]);
@@ -106,6 +110,10 @@ function cleanChannelBody(m, now) {
     if (!ids.length || typeof m.key !== "string" || m.key.length > 3000 || typeof m.sig !== "string" || m.sig.length > 8000) return null;
     return { ...base, t: "seen", ids, key: m.key, sig: m.sig };
   }
+  if (m.t === "here" || m.t === "bye") {
+    if (typeof m.key !== "string" || m.key.length > 3000 || typeof m.sig !== "string" || m.sig.length > 8000) return null;
+    return { ...base, t: m.t, key: m.key, sig: m.sig };
+  }
   if (m.t === "roster" || m.t === "rotate" || m.t === "transfer" || m.t === "close") {
     if (typeof m.owner !== "string" || m.owner.length > 3000 || typeof m.sig !== "string" || m.sig.length > 8000) return null;
     if (m.t === "roster") return { ...base, t: "roster", mods: cleanMods(m.mods), owner: m.owner, sig: m.sig };
@@ -122,7 +130,7 @@ function cleanChannelBody(m, now) {
 const FIELDS = {
   info: ["name", "ownerName", "owner", "anchor", "mods", "chain", "closed", "about", "pic"], post: ["text", "file", "sh", "os", "author", "key"],
   delete: ["to", "author", "key"], react: ["to", "e", "key"], rotate: ["key", "owner"], roster: ["mods", "owner"],
-  transfer: ["to", "cert", "owner"], close: ["owner"], seen: ["ids", "key"],
+  transfer: ["to", "cert", "owner"], close: ["owner"], seen: ["ids", "key"], here: ["key"], bye: ["key"],
 };
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o?.[k] !== undefined).map((k) => [k, o[k]]));
 const signedData = (type, ch, ep, id, ts, data) => te.encode(`oc/v1/channel/${type}|${ch}|${ep}|${id}|${ts}|${JSON.stringify(pick(data, FIELDS[type]))}`);
@@ -231,6 +239,41 @@ export const channelMethods = {
       this.enqueue(() => this._unpublishChannelListing(was), { background: true }).catch((e) => console.warn("channel listing", e));
     }
     return true;
+  },
+  // This device is in the channel (as a reader or a moderator): it says so, under its anonymous key.
+  async _sayHere(c, type = "here") {
+    if (!c || c.kind !== "channel" || c.role === "owner" || (type === "here" && c.closed)) return;
+    c.reactionKey ||= await this.cs(PQ_CIPHERSUITE).impl.signature.keygen();
+    const body = await this._channelSign(type, c, { key: keyB64(c.reactionKey.publicKey) }, c.reactionKey);
+    if (type === "here") c.hereAt = Date.now();
+    await this._publishChannel(c, type, body);
+  },
+  // At start: a "here" again for each channel last announced more than a week ago (or never: joined with
+  // a version that did not count), so that the owner's count stays right as relays forget old events.
+  async renewChannelPresence() {
+    for (const c of this.convs) {
+      if (c.kind !== "channel" || c.role === "owner" || c.closed || Date.now() - (c.hereAt || 0) < HERE_EVERY_MS) continue;
+      try { await this.enqueue(async () => { await this._sayHere(c); await this.save(); }, { background: true }); } catch (e) { console.warn("channel presence", e); }
+    }
+  },
+  // Owner and moderators: how many apps are in the channel (heard from in the last 30 days).
+  channelSubscribers(c) {
+    const since = Date.now() - HERE_WINDOW_MS;
+    return Object.values(c?.audience || {}).filter((at) => at >= since).length;
+  },
+  async _onChannelPresence(c, m) {
+    if (!this.isChannelModerator(c) || !(await this._channelVerify(m, m.key))) return;
+    const who = hex((await sha256(unb64(m.key))).slice(0, 6));
+    if (c.reactionKey && who === hex((await sha256(c.reactionKey.publicKey)).slice(0, 6))) return; // ourselves (a moderator)
+    c.audience ||= {};
+    if (m.t === "bye") { if ((c.audience[who] || 0) <= m.ts) delete c.audience[who]; return; }
+    if ((c.audience[who] || 0) >= m.ts) return;
+    c.audience[who] = m.ts;
+    const keys = Object.keys(c.audience);
+    if (keys.length > MAX_AUDIENCE) { // the oldest go first
+      const since = Date.now() - HERE_WINDOW_MS;
+      for (const k of keys) if (c.audience[k] < since) delete c.audience[k];
+    }
   },
   async renewChannelListings() {
     for (const c of this.convs) {
@@ -406,6 +449,7 @@ export const channelMethods = {
     await this.save();
     await this.resubscribe();
     this._shareChannel(c);
+    this.enqueue(async () => { await this._sayHere(c); await this.save(); }, { background: true }).catch((e) => console.warn("channel presence", e));
     return c;
   },
 
@@ -585,6 +629,7 @@ export const channelMethods = {
     return this.enqueue(async () => {
       const c = this.convs.find((x) => x.id === convId);
       if (!c || c.kind !== "channel" || c.role === "owner") return false;
+      try { await this._sayHere(c, "bye"); } catch (e) { console.warn("channel bye", e); }
       this.convs = this.convs.filter((x) => x !== c);
       await this.save();
       await this.resubscribe();
@@ -641,6 +686,7 @@ export const channelMethods = {
     c.reactionKey ||= await this.cs(PQ_CIPHERSUITE).impl.signature.keygen();
     await this._sendPayload(this.convs.find((x) => x.id === offer.directConvId), { t: "channel-answer", ch: channelId, key: keyB64((c.signKey || sign).publicKey) }, { kind: "channel-answer", channel: c.name, role: offer.role });
     msg.done = "accepted";
+    try { await this._sayHere(c); } catch (e) { console.warn("channel presence", e); }
     await this.save();
     await this.resubscribe();
     return true;
@@ -696,6 +742,7 @@ export const channelMethods = {
     if (m.t === "delete") return this._onChannelDelete(c, m);
     if (m.t === "react") return this._onChannelReaction(c, m);
     if (m.t === "seen") return this._onChannelSeen(c, m);
+    if (m.t === "here" || m.t === "bye") return this._onChannelPresence(c, m);
     if (m.t === "rotate") return this._onChannelRotate(c, m);
     if (m.t === "roster") return this._onChannelRoster(c, m);
     if (m.t === "transfer") return this._onChannelTransfer(c, m);
@@ -719,7 +766,7 @@ export const channelMethods = {
       ...(c.public ? { public: true } : {}), ...(c.listingKey ? { listingKey: c.listingKey } : {}),
       ...(c.listingEventId ? { listingEventId: c.listingEventId } : {}), ...(c.listingAt ? { listingAt: c.listingAt } : {}),
       ...(c.linkTime ? { linkTime: c.linkTime } : {}), ...(c.infoAt ? { infoAt: c.infoAt } : {}), ...(c.pending && Object.keys(c.pending).length ? { pending: c.pending } : {}), ...(c.closed ? { closed: true } : {}), ...(c.left ? { left: true } : {}), ...(c.muted ? { muted: c.muted } : {}),
-      ...(c.seenSent?.length ? { seenSent: c.seenSent } : {}), ...(c.about ? { about: c.about } : {}), ...(c.pic ? { pic: c.pic } : {}),
+      ...(c.seenSent?.length ? { seenSent: c.seenSent } : {}), ...(c.hereAt ? { hereAt: c.hereAt } : {}), ...(c.audience && Object.keys(c.audience).length ? { audience: c.audience } : {}), ...(c.about ? { about: c.about } : {}), ...(c.pic ? { pic: c.pic } : {}),
     };
   },
   loadStoredChannel(c) {

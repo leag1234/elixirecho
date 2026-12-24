@@ -2126,7 +2126,7 @@ function renderChannel(c) {
       h("div", { class: "chat-head" },
         h("button", { class: "title-button chat-avatar", onclick: titleGo }, channelAvatar(c)),
         h("button", { class: "title-button chat-name", onclick: titleGo }, h("span", { class: "title t-title-m" }, convTitle(c))),
-        h("span", { class: "mode-line" }, h("span", {}, role ? `${t("channel.kind")} · ${role}` : t("channel.kind"))))),
+        h("span", { class: "mode-line" }, h("span", {}, [t("channel.kind"), role, role ? t("channel.subscribers", { n: fmtCount(client.channelSubscribers(c)) }) : null].filter(Boolean).join(" · "))))),
     c.closed ? h("p", { class: "hint removed" }, t("channel.closed")) : null,
     h("ol", { class: "channel-list", role: "log", "aria-live": "polite", "aria-label": t("channel.posts") }, ...items),
     writer
@@ -2151,6 +2151,10 @@ function renderChannelInfo() {
       h("p", { class: "t-body-s muted" }, t(c.role === "owner" ? "channel.owner" : c.role === "moderator" ? "channel.moderator" : "channel.subscriber")),
       c.about ? h("p", { class: "channel-about" }, c.about) : null,
       c.closed ? h("p", { class: "hint removed" }, t("channel.closed")) : null),
+    // Owner and moderators: how many apps are in the channel, never who.
+    client.isChannelModerator(c) ? h("section", { class: "card channel-count" },
+      h("p", { class: "channel-count-n" }, icon("users"), h("span", {}, t("channel.subscribers", { n: fmtCount(client.channelSubscribers(c)) }))),
+      h("p", { class: "hint" }, t("channel.subscribersHint"))) : null,
     owner ? h("section", { class: "card" },
       h("p", { class: "section-title" }, t("channel.invite")),
       h("input", { class: "glink-link", readonly: true, value: link, onfocus: (e) => e.target.select() }),
