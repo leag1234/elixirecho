@@ -37,7 +37,7 @@ try {
   await send("Page.enable");
   if (TEST_RELAY) {
     await send("Page.setBypassCSP", { enabled: true });
-    await send("Page.addScriptToEvaluateOnNewDocument", { source: `globalThis.OC_TEST_RELAY = ${JSON.stringify(TEST_RELAY)};` });
+    await send("Page.addScriptToEvaluateOnNewDocument", { source: `globalThis.OC_TEST_RELAY = ${JSON.stringify(TEST_RELAY)}; try { localStorage.setItem("oc-lang", "fr"); } catch {}` });
   }
   // The test turns the page's Content-Security-Policy off (to reach the local relay); the real app has no
   // "blob:" in connect-src, so fetching an object URL fails there: the same here.
@@ -74,6 +74,8 @@ try {
   const doc = await send("DOM.getDocument", { depth: -1 });
   const node = await send("DOM.querySelector", { nodeId: doc.root.nodeId, selector: ".card.profile input[type=file]:not([capture])" });
   await send("DOM.setFileInputFiles", { nodeId: node.nodeId, files: [new URL("../img/icon-512.png", import.meta.url).pathname] });
+  await wait(`!!document.querySelector(".crop-dialog")`, "the photo crop");
+  await ev(`document.querySelector(".crop-actions .primary").click(), 1`);
   await wait(`!!document.querySelector(".profile-head .avatar.photo img")`, "the photo, made small", 20000);
   const bytes = await ev(`atob(document.querySelector(".profile-head .avatar.photo img").src.split(",")[1]).length`);
   check(bytes > 100 && bytes <= 1536, `the photo is made small: ${bytes} bytes`);

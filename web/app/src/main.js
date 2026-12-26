@@ -1,5 +1,5 @@
 // Echo (OpenContact) web client UI. Plain DOM, no framework, no build step.
-import { Client, decodeInvite, encodeInvite, decodeLinkOffer, b64u, DEFAULT_RELAYS, REACTIONS, isDomain, verifyBotOperator, looksOfficial, EPHEMERAL_TTLS, normIban, ibanOk, PAY_MAX_CENTS } from "./proto.js";
+import { Client, decodeInvite, encodeInvite, decodeLinkOffer, b64u, DEFAULT_RELAYS, REACTIONS, isDomain, verifyBotOperator, looksOfficial, EPHEMERAL_TTLS, normIban, ibanOk, PAY_MAX_CENTS, cleanAvatar } from "./proto.js";
 import { groupPeers, matchPeer } from "./peers.js";
 import { openStore } from "./store.js";
 import { prepareFile, MAX_FILE_BYTES, avatarPhoto } from "./media.js";
@@ -119,6 +119,16 @@ const hueOf = (c) => (c ? client.prefs.hues?.[c.id] || hashHue(c.tag || c.id) : 
 // --- look and feel: avatars, dates, little moments -------------------------------------------------
 const EMOJIS = "😀 😂 🥲 😊 😍 🥰 😘 😉 😎 🤔 😮 😢 😭 😡 🥳 😴 🤗 🙃 👍 👎 👏 🙏 💪 🤝 👋 ✌️ 👀 ❤️ 🧡 💛 💚 💙 💜 🔥 ✨ 🎉 🎂 🎁 ☀️ 🌙 ⭐ 🌈 🍕 ☕ 🍷 ⚽ 🚗 ✈️ 🏠 📷 🎵 ✅ ❌ ❓ 💯".split(" ");
 const AVATARS = "🦊 🐻 🐼 🦁 🐸 🐙 🦉 🐝 🌻 🚀 🎸 ☕".split(" ");
+const MORE_AVATARS = [
+  "🐶", "🐱", "🐧", "🐹", "🐰", "🦊", "🐻", "🐼", "🐨", "🐯", "🦁", "🐸",
+  "🌱", "🌿", "🍀", "🌵", "🌴", "🌸", "🌈", "🌊",
+  "🍎", "🍇", "🍓", "🍒", "🍞", "🥐", "🍰", "☕",
+  "🚗", "🚲", "✈️", "🚀", "⛵", "🏔️", "🏝️", "🗺️",
+  "🎨", "🎭", "🎬", "🎤", "🎧", "🎸", "⚽", "🏀", "🎮", "🎯",
+  "💡", "🔔", "📣", "📢", "📰", "🗞️", "⚡", "📡", "💻", "🛠️",
+  "❤️", "🧡", "💛", "💚", "💙", "💜", "✨", "⭐",
+  "🌍", "🎙️", "📚", "🧪", "🔬", "🎓", "🕐", "🔒", "🛡️",
+];
 const colorIdx = (s) => { let x = 0; for (const ch of String(s || "?")) x = (x * 31 + ch.codePointAt(0)) >>> 0; return x % 8; };
 // Sizes: default 52 (list), small 40 (headers, members), big 64 (invitation, profile), huge 96 (group details).
 function avatar(name, emoji, { group = false, small = false, big = false, huge = false, verified = false, bot = false, pending = false, hue = null } = {}) {
@@ -371,19 +381,52 @@ function channelAvatar(c, { huge = false } = {}) {
 }
 // One's own avatar: the photo if there is one, else the emoji (or the initial).
 const myAvatar = () => (client.me.photo ? `data:image/png;base64,${client.me.photo}` : client.me.avatar);
-function avatarPicker(current, onPick, { none = false } = {}) {
+function avatarPicker(current, onPick, { none = false, noneIcon = null, noneLabel = null } = {}) {
   const box = h("div", { class: "avatar-picks", role: "radiogroup", "aria-label": t("common.avatar") });
+  const plus = h("button", { type: "button", class: "pick more-emoji", "aria-label": t("avatar.moreEmoji"), title: t("avatar.moreEmoji"), onclick: async () => {
+    const a = await chooseEmojiDialog();
+    if (a != null) select(a);
+  } }, icon("plus"));
+  const makePick = (a) => h("button", { type: "button", class: `pick${a === current ? " on" : ""}`, role: "radio", "data-avatar": a || null, "data-none": a ? null : true, "aria-checked": a === current ? "true" : "false", "aria-label": a || noneLabel || t("common.initial"), title: a ? null : noneLabel || null, onclick: () => select(a) }, a || (noneIcon ? icon(noneIcon) : "Aa"));
+  const select = (a) => {
+    box.querySelectorAll(".pick").forEach((x) => { x.classList.remove("on"); x.setAttribute("aria-checked", "false"); });
+    let b = a == null ? box.querySelector("[data-none]") : [...box.querySelectorAll(".pick[data-avatar]")].find((x) => x.dataset.avatar === a);
+    if (!b && a != null) {
+      b = makePick(a);
+      box.insertBefore(b, plus);
+    }
+    b?.classList.add("on");
+    b?.setAttribute("aria-checked", "true");
+    onPick(a);
+  };
   const choices = none ? [null, ...AVATARS] : AVATARS;
-  for (const a of choices) {
-    const b = h("button", { type: "button", class: `pick${a === current ? " on" : ""}`, role: "radio", "aria-checked": a === current ? "true" : "false", "aria-label": a || t("common.initial"), onclick: () => {
-      box.querySelectorAll(".pick").forEach((x) => { x.classList.remove("on"); x.setAttribute("aria-checked", "false"); });
-      b.classList.add("on");
-      b.setAttribute("aria-checked", "true");
-      onPick(a);
-    } }, a || "Aa");
-    box.append(b);
-  }
+  for (const a of choices) box.append(makePick(a));
+  if (current != null && !AVATARS.includes(current)) box.append(makePick(current));
+  box.append(plus);
   return box;
+}
+
+function chooseEmojiDialog() {
+  return new Promise((resolve) => {
+    const close = (a = null) => { backdrop.remove(); resolve(a); };
+    const error = h("p", { class: "emoji-error", role: "alert" });
+    const input = h("input", { type: "text", "aria-label": t("avatar.typeEmoji"), placeholder: t("avatar.typeEmoji"), autocomplete: "off" });
+    const form = h("form", { onsubmit: (e) => {
+      e.preventDefault();
+      const typed = input.value.trim();
+      const a = (typeof Intl.Segmenter === "function" ? [...new Intl.Segmenter(locale(), { granularity: "grapheme" }).segment(typed)][0]?.segment : typed) || "";
+      if (!cleanAvatar(a)) { error.textContent = t("avatar.notEmoji"); return; }
+      close(a);
+    } }, input, h("button", { class: "primary", type: "submit" }, t("common.ok")));
+    const backdrop = h("div", { class: "sheet-backdrop", onclick: (e) => { if (e.target === e.currentTarget) close(); } },
+      h("div", { class: "sheet emoji-sheet", role: "dialog", "aria-modal": "true", "aria-label": t("avatar.chooseEmoji") },
+        h("p", { class: "ask-title" }, t("avatar.chooseEmoji")),
+        h("div", { class: "emoji-grid" }, MORE_AVATARS.map((a) => h("button", { type: "button", "aria-label": a, onclick: () => close(a) }, a))),
+        form, error,
+        h("button", { type: "button", class: "muted", onclick: () => close() }, t("common.cancel"))));
+    document.body.append(backdrop);
+    if (!mobile && !inApp) input.focus(); // on a phone the keyboard would cover the grid
+  });
 }
 
 // --- attachments ----------------------------------------------------------------------------
@@ -2223,7 +2266,7 @@ function channelEditCard(c) {
 function channelPicCard(c) {
   let chosen = c.pic?.d ? null : c.pic?.a || null, photo = c.pic?.d || null;
   const saved = h("p", { class: "ok-text", role: "status", hidden: ui.picSaved !== c.id }, icon("check", "inline"), t("channel.savedSent"));
-  const chooser = picChooser(chosen, photo, (a, d) => { chosen = a; photo = d; ui.picSaved = null; saved.hidden = true; }, { selfie: false });
+  const chooser = picChooser(chosen, photo, (a, d) => { chosen = a; photo = d; ui.picSaved = null; saved.hidden = true; }, { selfie: false, noneIcon: "megaphone", noneLabel: t("channel.defaultPic") });
   return h("section", { class: "card group-pic" },
     h("p", { class: "section-title" }, t("channel.picture")),
     ...chooser,
@@ -4056,7 +4099,116 @@ function themeCards() {
 // An avatar: an emoji (or the initial), or a photo, made tiny (64 px, 16 colours, 1.5 KB at most) to
 // travel in messages. Used for one's profile and for a group's picture. onChange(emoji, photo).
 // For a group, the camera is the back one ("Take a photo") rather than a selfie.
-function picChooser(chosen, photo, onChange, { selfie = true } = {}) {
+function cropPhotoDialog(bitmap) {
+  return new Promise((resolve) => {
+    const max = Math.min(bitmap.width, bitmap.height);
+    const min = Math.min(max, Math.max(64, max / 6));
+    let size = max, x = (bitmap.width - size) / 2, y = (bitmap.height - size) / 2;
+    // Shown on a canvas at most 2048 px wide (a phone photo is 4000 or more); positions stay in source pixels.
+    const canvas = document.createElement("canvas"), k = Math.min(1, 2048 / Math.max(bitmap.width, bitmap.height));
+    canvas.width = Math.round(bitmap.width * k); canvas.height = Math.round(bitmap.height * k);
+    canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const stage = h("div", { class: "crop-stage" });
+    const slider = h("input", { type: "range", min: 1, max: max / min, step: 0.01, value: 1, "aria-label": t("avatar.zoom") });
+    const close = (crop = null) => { backdrop.remove(); resolve(crop); };
+    const clamp = () => {
+      size = Math.max(min, Math.min(max, size));
+      x = Math.max(0, Math.min(bitmap.width - size, x));
+      y = Math.max(0, Math.min(bitmap.height - size, y));
+    };
+    const draw = () => {
+      const f = stage.clientWidth || 1;
+      canvas.style.width = `${f * bitmap.width / size}px`;
+      canvas.style.height = `${f * bitmap.height / size}px`;
+      canvas.style.left = `${-x * f / size}px`;
+      canvas.style.top = `${-y * f / size}px`;
+    };
+    const zoomAt = (px, py, next) => {
+      const old = size;
+      size = next;
+      clamp();
+      x = px - (px - x) * size / old;
+      y = py - (py - y) * size / old;
+      clamp();
+      slider.value = String(max / size);
+      draw();
+    };
+    const pointers = new Map();
+    let drag = null, pinch = null;
+    const point = (e) => {
+      const r = stage.getBoundingClientRect();
+      return { x: x + (e.clientX - r.left) * size / r.width, y: y + (e.clientY - r.top) * size / r.height };
+    };
+    stage.addEventListener("pointerdown", (e) => {
+      stage.setPointerCapture(e.pointerId);
+      pointers.set(e.pointerId, e);
+      if (pointers.size === 1) drag = { x: e.clientX, y: e.clientY, cx: x, cy: y };
+      else {
+        const [a, b] = [...pointers.values()];
+        drag = null;
+        pinch = { dist: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), size, mx: (a.clientX + b.clientX) / 2, my: (a.clientY + b.clientY) / 2 };
+      }
+    });
+    stage.addEventListener("pointermove", (e) => {
+      if (!pointers.has(e.pointerId)) return;
+      pointers.set(e.pointerId, e);
+      const r = stage.getBoundingClientRect();
+      if (pointers.size === 1 && drag) {
+        x = drag.cx - (e.clientX - drag.x) * size / r.width;
+        y = drag.cy - (e.clientY - drag.y) * size / r.height;
+        clamp(); draw();
+      } else if (pointers.size === 2 && pinch) {
+        const [a, b] = [...pointers.values()];
+        const dist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+        const mx = (a.clientX + b.clientX) / 2, my = (a.clientY + b.clientY) / 2;
+        const p = { x: x + (mx - r.left) * size / r.width, y: y + (my - r.top) * size / r.height };
+        zoomAt(p.x, p.y, pinch.size * dist / pinch.dist);
+        x -= (mx - pinch.mx) * size / r.width;
+        y -= (my - pinch.my) * size / r.height;
+        clamp(); draw();
+        pinch = { ...pinch, mx, my };
+      }
+    });
+    const endPointer = (e) => {
+      pointers.delete(e.pointerId);
+      if (pointers.size < 2) pinch = null;
+      if (pointers.size === 1) {
+        const left = [...pointers.values()][0];
+        drag = { x: left.clientX, y: left.clientY, cx: x, cy: y };
+      } else if (!pointers.size) drag = null;
+    };
+    stage.addEventListener("pointerup", endPointer);
+    stage.addEventListener("pointercancel", endPointer);
+    stage.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      const p = point(e);
+      zoomAt(p.x, p.y, size * Math.exp(-e.deltaY * 0.0015));
+    }, { passive: false });
+    slider.addEventListener("input", () => {
+      const f = stage.getBoundingClientRect();
+      zoomAt(x + size / 2, y + size / 2, max / Number(slider.value));
+      if (!f.width) draw();
+    });
+    const backdrop = h("div", { class: "sheet-backdrop crop-backdrop", onclick: (e) => { if (e.target === e.currentTarget) close(); } },
+      h("div", { class: "crop-dialog", role: "dialog", "aria-modal": "true", "aria-label": t("avatar.cropTitle") },
+        h("p", { class: "ask-title" }, t("avatar.cropTitle")),
+        stage,
+        h("label", { class: "crop-zoom" }, h("span", {}, t("avatar.zoom")), slider),
+        h("div", { class: "crop-actions" },
+          h("button", { type: "button", class: "muted", onclick: () => close() }, t("common.cancel")),
+          h("button", { type: "button", class: "primary", onclick: () => close({ x: Math.round(x), y: Math.round(y), size: Math.round(size) }) }, t("avatar.usePhoto")))));
+    stage.append(canvas);
+    document.body.append(backdrop);
+    draw();
+  });
+}
+
+async function choosePhotoCrop(file) {
+  const bitmap = await createImageBitmap(file);
+  try { return await cropPhotoDialog(bitmap); } finally { bitmap.close?.(); }
+}
+
+function picChooser(chosen, photo, onChange, { selfie = true, noneIcon = null, noneLabel = null } = {}) {
   const note = h("p", { class: "hint", role: "status" });
   const take = async (input) => {
     const f = input.files[0];
@@ -4065,7 +4217,9 @@ function picChooser(chosen, photo, onChange, { selfie = true } = {}) {
     if (!f) return;
     note.textContent = t("profile.photoPreparing");
     try {
-      photo = await avatarPhoto(f);
+      const crop = await choosePhotoCrop(f);
+      if (!crop) { note.textContent = ""; return; }
+      photo = await avatarPhoto(f, crop);
       note.textContent = "";
       picks.querySelectorAll(".pick").forEach((x) => { x.classList.remove("on"); x.setAttribute("aria-checked", "false"); });
       photoTile.classList.add("on"); photoTile.setAttribute("aria-checked", "true");
@@ -4082,7 +4236,7 @@ function picChooser(chosen, photo, onChange, { selfie = true } = {}) {
     onclick: () => { if (canCamera()) ways.hidden = !ways.hidden; else pickFile.click(); } });
   const drawPhotoTile = () => photoTile.replaceChildren(...(photo ? [h("img", { src: `data:image/png;base64,${photo}`, alt: "" })] : [icon("camera"), h("span", { class: "photo-pick-label" }, t("profile.photo"))]));
   drawPhotoTile();
-  const picks = avatarPicker(photo ? undefined : chosen, (a) => { chosen = a; photo = null; photoTile.classList.remove("on"); photoTile.setAttribute("aria-checked", "false"); drawPhotoTile(); onChange(chosen, photo); }, { none: true });
+  const picks = avatarPicker(photo ? undefined : chosen, (a) => { chosen = a; photo = null; photoTile.classList.remove("on"); photoTile.setAttribute("aria-checked", "false"); drawPhotoTile(); onChange(chosen, photo); }, { none: true, noneIcon, noneLabel });
   picks.prepend(photoTile);
   return [picks, ways, pickFile, selfieFile, note];
 }

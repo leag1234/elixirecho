@@ -179,10 +179,11 @@ export async function prepareFile(file) {
 // halved step by step down to 64 px, 16 colours (median cut, then a few k-means rounds), a palette PNG.
 // 64 px if it fits in AVATAR_MAX_BYTES, else 56, else 48 (always fits in tests). Returns base64.
 export const AVATAR_MAX_BYTES = 1536;
-function avatarSquare(bitmap, size) {
+function avatarSquare(bitmap, size, crop = null) {
   const s = Math.min(bitmap.width, bitmap.height);
-  let c = document.createElement("canvas"); c.width = c.height = s;
-  c.getContext("2d").drawImage(bitmap, (bitmap.width - s) / 2, (bitmap.height - s) / 2, s, s, 0, 0, s, s);
+  const src = crop || { x: (bitmap.width - s) / 2, y: (bitmap.height - s) / 2, size: s };
+  let c = document.createElement("canvas"); c.width = c.height = src.size;
+  c.getContext("2d").drawImage(bitmap, src.x, src.y, src.size, src.size, 0, 0, src.size, src.size);
   while (c.width / 2 >= size) { // each halving averages 2×2 pixels: clean, little noise to encode
     const n = document.createElement("canvas"); n.width = n.height = Math.round(c.width / 2);
     const x = n.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(c, 0, 0, n.width, n.height); c = n;
@@ -248,11 +249,11 @@ async function palettePng(size, { palette, idx }) {
   let o = 0; for (const p of parts) { out.set(p, o); o += p.length; }
   return out;
 }
-export async function avatarPhoto(file) {
+export async function avatarPhoto(file, crop = null) {
   const bitmap = await createImageBitmap(file);
   let png;
   for (const size of [64, 56, 48, 40]) {
-    png = await palettePng(size, quantize16(avatarSquare(bitmap, size)));
+    png = await palettePng(size, quantize16(avatarSquare(bitmap, size, crop)));
     if (png.length <= AVATAR_MAX_BYTES) break;
   }
   bitmap.close?.();

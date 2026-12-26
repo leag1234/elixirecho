@@ -86,6 +86,7 @@ step "conversations: scroll, archive, delete" "CONVLIST OK\|CONVLIST SKIPPED" de
 step "who is who in a group" "GROUP MEMBER OK\|GROUP MEMBER SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-group-member.js "http://127.0.0.1:$PORT/app/"
 step "opening files, photo viewer" "OPEN FILE OK\|OPEN FILE SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-open-file.js "http://127.0.0.1:$PORT/app/"
 step "profile photo" "AVATAR OK\|AVATAR SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-avatar.js "http://127.0.0.1:$PORT/app/"
+step "avatar picker" "AVATAR PICKER OK\|AVATAR PICKER SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-avatar-picker.js "http://127.0.0.1:$PORT/app/"
 step "edit and delete" "EDIT OK\|EDIT SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-edit-delete.js "http://127.0.0.1:$PORT/app/"
 step "conversation header" "CHAT HEADER OK\|CHAT HEADER SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-chat-header.js "http://127.0.0.1:$PORT/app/"
 step "posts: the screen" "POSTS UI OK\|POSTS UI SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-posts-ui.js "http://127.0.0.1:$PORT/app/"

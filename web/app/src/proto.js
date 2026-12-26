@@ -309,8 +309,9 @@ function cleanSysKey(m) {
     if (/^[a-z]{1,12}$/i.test(k) && (typeof v === "string" || Number.isFinite(v))) params[k] = typeof v === "string" ? v.slice(0, 400) : v;
   return { key: m.key, params };
 }
-// Avatar: one emoji (or a short emoji sequence), never text.
-const cleanAvatar = (a) => (typeof a === "string" && a.length <= 16 && /^\p{Extended_Pictographic}/u.test(a) && !/[\p{L}\p{N}<>]/u.test(a) ? a : null);
+// Avatar: one emoji (or a short emoji sequence), never text. Flags are Regional Indicators, not
+// Extended_Pictographic, but a complete two-letter flag is just as safe.
+const cleanAvatar = (a) => (typeof a === "string" && a.length <= 16 && (/^\p{Extended_Pictographic}/u.test(a) || /^\p{Regional_Indicator}{2}$/u.test(a)) && !/[\p{L}\p{N}<>]/u.test(a) ? a : null);
 export { cleanAvatar };
 // Strict conversations: a message disappears this many seconds after it was displayed.
 export const EPHEMERAL_TTLS = [60, 300, 600];
