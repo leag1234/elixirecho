@@ -3499,10 +3499,17 @@ async function downloadApk(mark) {
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 120000);
 }
-async function startTransfer(next, { open = false } = {}) {
-  const { mark, transfer } = await createTransfer(client.store, { next, web: onOldWeb ? "old" : "" });
+async function startTransfer(next, { open = false, ios = false } = {}) {
+  const { mark, transfer } = await createTransfer(client.store, { next, web: onOldWeb ? "old" : "", upload: ios });
+  if (ios) transfer.kind = "ios";
+  const moveHash = ios ? b64u.enc(new TextEncoder().encode(mark)) : "";
+  if (ios && moveHash.length >= 2000) throw new Error("the iOS move address is too long");
   await client.save();
   await client.pause(transfer);
+  if (ios) {
+    history.replaceState(null, "", `${location.pathname}#move=${moveHash}`);
+    return go({ name: "home" });
+  }
   if (open) location.href = appIntent(`?transfer=${encodeURIComponent(mark)}`); // the app is there already
   else await downloadApk(mark);
   go({ name: "home" });
@@ -3519,10 +3526,12 @@ function installButton(cls, label, next, { open = false } = {}) {
 // This browser's state went to the app (or is on its way): nothing goes on here.
 function renderMoved() {
   const tr = client.moved;
+  const ios = tr.kind === "ios";
+  if (tr.status === "claimed" && ios && location.hash) history.replaceState(null, "", location.pathname); // nothing to save any more
   if (tr.status === "claimed") return [
-    h("header", { class: "hero" }, appLogo(), h("h1", { class: "t-title-l" }, t("wall.doneTitle"))),
-    h("section", { class: "card" }, h("p", {}, t("wall.doneText")),
-      h("a", { class: "button primary big", href: appIntent() }, t("wall.open"))),
+    h("header", { class: "hero" }, appLogo(), h("h1", { class: "t-title-l" }, t(ios ? "moved.iosDoneTitle" : "wall.doneTitle"))),
+    h("section", { class: "card" }, h("p", {}, t(ios ? "moved.iosDoneText" : "wall.doneText")),
+      ios ? null : h("a", { class: "button primary big", href: appIntent() }, t("wall.open"))),
   ];
   if (!ui.movedChecked) { // taken by the app meanwhile?
     ui.movedChecked = true;
@@ -3531,17 +3540,18 @@ function renderMoved() {
     });
   }
   return [
-    h("header", { class: "hero" }, appLogo(), h("h1", { class: "t-title-l" }, t("moved.title"))),
+    h("header", { class: "hero" }, appLogo(), h("h1", { class: "t-title-l" }, t(ios ? "moved.iosTitle" : "moved.title"))),
     h("section", { class: "card" },
-      h("p", {}, t("moved.text")),
-      h("button", { class: "primary big", onclick: async (e) => { e.currentTarget.disabled = true; try { await downloadApk(tr.mark); } catch (x) { notices.push(errText(x)); } render(); } }, icon("smartphone", "inline"), t("moved.again")),
-      h("a", { class: "button", href: appIntent(`?transfer=${encodeURIComponent(tr.mark)}`) }, t("moved.open")),
+      h("p", {}, t(ios ? "moved.iosText" : "moved.text")),
+      ios ? null : h("button", { class: "primary big", onclick: async (e) => { e.currentTarget.disabled = true; try { await downloadApk(tr.mark); } catch (x) { notices.push(errText(x)); } render(); } }, icon("smartphone", "inline"), t("moved.again")),
+      ios ? null : h("a", { class: "button", href: appIntent(`?transfer=${encodeURIComponent(tr.mark)}`) }, t("moved.open")),
       h("button", { class: "text", onclick: async (e) => {
         e.currentTarget.disabled = true;
         const relays = client.pool.relays.map((r) => r.url);
         if ((await transferState(relays, tr.seed)) === "taken") { await client.pause({ ...tr, status: "claimed" }); return render(); }
         await cancelTransfer(relays, tr.seed);
         await client.store.set("transfer", { ...tr, status: "cancelled" });
+        history.replaceState(null, "", location.pathname);
         location.reload(); // starts again, with the relays
       } }, t("moved.stay"))),
   ];
@@ -3950,6 +3960,7 @@ window.addEventListener("echo-installable", () => { installPrompt = window.echoI
 window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installPrompt = e; ui.canOneTap = true; render(); });
 window.addEventListener("appinstalled", () => { installPrompt = null; render(); });
 const installed = () => inApp || matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const iosSafari = () => isIOS && !inApp && !installed();
 function installCard() {
   if (installed()) return null;
   const notSafari = /CriOS|FxiOS|EdgiOS|OPiOS/.test(navigator.userAgent);
@@ -3959,7 +3970,13 @@ function installCard() {
   return h("section", { class: "card" },
     h("p", { class: "section-title" }, icon("smartphone", "inline"), t("install.title")),
     h("p", {}, t("install.why")),
-    installPrompt
+    iosSafari() && client.me && !client.tor
+      ? h("button", { class: "primary", onclick: async (e) => {
+          const b = e.currentTarget;
+          b.disabled = true; b.textContent = t("moved.preparing");
+          try { await startTransfer("", { ios: true }); } catch (x) { b.disabled = false; b.textContent = t("install.button"); notices.push(errText(x)); render(); }
+        } }, icon("smartphone", "inline"), t("install.button"))
+      : installPrompt
       ? h("button", { class: "primary", onclick: async () => { await installPrompt.prompt(); await installPrompt.userChoice.catch(() => {}); installPrompt = null; render(); } }, t("install.button"))
       : h("p", { class: "hint" }, how));
 }
@@ -3981,7 +3998,13 @@ function topBar() {
   return h("div", { class: "topbar", role: "region", "aria-label": t("install.title") },
     h("img", { class: "topbar-icon", src: "img/icon-192.png", alt: "" }),
     h("span", { class: "topbar-text" }, ui.installHelp ? how : [t("install.bar"), " ", h("button", { class: "link", onclick: () => go({ name: "about" }) }, t("install.more"))]),
-    installPrompt
+    iosSafari() && !client.tor
+      ? h("button", { class: "primary", onclick: async (e) => {
+          const b = e.currentTarget;
+          b.disabled = true; b.textContent = t("moved.preparing");
+          try { await startTransfer("", { ios: true }); } catch (x) { b.disabled = false; b.textContent = t("install.button"); notices.push(errText(x)); render(); }
+        } }, t("install.button"))
+      : installPrompt
       ? h("button", { class: "primary", onclick: async () => { await installPrompt.prompt(); await installPrompt.userChoice.catch(() => {}); installPrompt = null; render(); } }, t("install.button"))
       : h("button", { class: "primary", onclick: () => { ui.installHelp = !ui.installHelp; render(); } }, ui.installHelp ? t("common.ok") : t("install.button")));
 }
@@ -4673,6 +4696,41 @@ async function start() {
   });
   wide.addEventListener("change", () => render());
   await client.init();
+  // iOS keeps Safari and a home-screen web app in separate storage. A move travels in the saved page's
+  // hash, which iOS preserves only when the manifest has no start_url. Only the Safari profile that
+  // made a pending transfer may keep that hash: a link sent by someone else must never be saved as the
+  // home-screen app's address, so a foreign #move is removed before anything can take it.
+  const moveMark = () => {
+    const m = location.hash.match(/^#move=([A-Za-z0-9_-]+)$/);
+    if (!m) return null;
+    try { return new TextDecoder().decode(b64u.dec(m[1])); } catch { return ""; }
+  };
+  const cleanMove = () => history.replaceState(null, "", location.pathname);
+  if (iosSafari()) {
+    const mark = moveMark();
+    const tr = client.moved;
+    if (mark !== null && (!tr || tr.kind !== "ios" || tr.status !== "pending" || mark !== tr.mark)) cleanMove();
+    else if (tr?.kind === "ios" && tr.status === "pending") history.replaceState(null, "", `${location.pathname}#move=${b64u.enc(new TextEncoder().encode(tr.mark))}`);
+    else if (tr?.kind === "ios" && tr.status === "claimed") cleanMove();
+  } else if (isIOS && installed()) {
+    const mark = moveMark();
+    if (mark !== null) {
+      cleanMove();
+      let seed = "";
+      try { seed = JSON.parse(mark)?.s || ""; } catch {}
+      if (!client.me && seed && localStorage.getItem("echo-transfer-done") !== seed) {
+        view = { name: "transferIn", taking: true };
+        takeTransfer(client.store, mark, DEFAULT_RELAYS).then(async () => {
+          try { localStorage.setItem("echo-transfer-done", seed); } catch {}
+          location.replace(location.pathname); // starts again with the state taken
+        }).catch((x) => {
+          try { if (seed) localStorage.setItem("echo-transfer-done", seed); } catch {}
+          notices.push(errText(x));
+          go({ name: "home" });
+        });
+      }
+    }
+  }
   if (background) return backgroundRun();
   tellAppNotify(); // the app decides alone while the page is not running: it gets the current choices
   syncAppTor(); // only now does the client know whether Tor mode is on
@@ -4766,7 +4824,7 @@ async function start() {
   };
   reinstallAsked();
   // Just taken: on to where the person was going.
-  if (inApp && client.me) {
+  if (client.me && (inApp || (isIOS && installed()))) {
     const tin = await client.store.get("transferIn").catch(() => null);
     if (tin) {
       await client.store.del("transferIn");

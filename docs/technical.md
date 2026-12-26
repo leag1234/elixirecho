@@ -985,6 +985,16 @@ already: continue there" passes the same transfer to the app through an intent (
 Limits: only the APK downloaded from the site carries it (an app from a store starts empty); whoever gets
 that very file before the app took it can read the conversations, hence one use and 24 hours.
 
+**From Safari to the home-screen app (iPhone), with nothing to do.** iOS gives a home-screen web app its
+own storage, so it starts empty even when Safari has the profile and conversations. The manifest has no
+`start_url`: iOS then saves the page's exact address, including its hash. In Safari, "Install" seals the
+whole state as the Android move does, but always uploads it (the mark in the address stays short), pauses
+Safari, and puts `#move=<mark>` in the current address. The person adds that page to the home screen; the
+home-screen app takes the state once, marks it "taken" on the relays, refreshes its keys, and remembers
+the seed so iOS reopening the saved address never tries again. The transfer is valid 24 hours and can be
+cancelled from Safari. A `#move` made by someone else is removed at once in Safari before it can be saved
+as the home-screen app's address, and a home-screen profile that already has a profile ignores it.
+
 The older device-link hand-over (`#l=…&h=1`, "Copy to the app") is still answered by the browser, for
 apps of earlier versions; the app no longer starts it. The browser always shows its warning and asks for
 a tap: a link sent by someone else must never take the conversations, nor look like the expected next step.

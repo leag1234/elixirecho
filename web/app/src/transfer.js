@@ -108,12 +108,12 @@ export async function transferState(relays, seed, ms = 5000) {
 // --- browser side ----------------------------------------------------------------------------------
 // Seals the state and puts it on the file servers. Returns the text to write into the APK.
 const INLINE_MAX = 3 * 1024 * 1024;
-export async function createTransfer(store, { next = "", web = "" } = {}) {
+export async function createTransfer(store, { next = "", web = "", upload = false } = {}) {
   const data = {};
   for (const k of KEYS) { const v = await store.get(k); if (v !== undefined) data[k] = v; }
   const bytes = serialize({ v: 1, data });
   let where;
-  if (bytes.length <= INLINE_MAX) { // in the APK itself: nothing to upload, nothing that can fail
+  if (bytes.length <= INLINE_MAX && !upload) { // in the APK itself: nothing to upload, nothing that can fail
     const key = crypto.getRandomValues(new Uint8Array(32)), iv = crypto.getRandomValues(new Uint8Array(12));
     const k = await crypto.subtle.importKey("raw", key, "AES-GCM", false, ["encrypt"]);
     where = { d: { k: b64(key), iv: b64(iv), ct: b64(new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, k, bytes))) } };

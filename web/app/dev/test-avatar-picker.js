@@ -81,14 +81,18 @@ try {
   await ev(`document.getElementById("cname").value = "Alertes", 1`);
   await ev(`[...document.querySelectorAll("button")].find((b) => b.innerText.trim() === ${J(await T("channel.create"))}).click(), 1`);
   await wait(`!!window.__echo.client.convs.find((c) => c.kind === "channel")`, "the channel");
-  await ev(`window.__echo.go({ name: "channelInfo", id: window.__echo.client.convs.find((c) => c.kind === "channel").id }), 1`);
+  // The app opens the channel's info by itself once the channel is sent: wait for it, or that late step
+  // would take the screen back from the next ones.
   await wait(`!!document.querySelector(".group-pic .avatar-picks [data-none]")`, "the channel picker");
-  check(await ev(`(() => { const n = document.querySelector(".group-pic .avatar-picks [data-none]"); return n.innerHTML.includes("megaphone") && !n.textContent.includes("Aa"); })()`), "the channel's no-picture tile is the megaphone");
+  await wait(`(() => { const n = document.querySelector(".group-pic .avatar-picks [data-none]"); return !!n && n.innerHTML.includes("megaphone") && !n.textContent.includes("Aa"); })()`, "the channel's no-picture tile is the megaphone");
+  check(true, "the channel's no-picture tile is the megaphone");
   await ev(`document.querySelector(".group-pic").scrollIntoView({ block: "center" }), 1`);
   await shot("channel-picker");
   await ev(`window.__echo.go({ name: "security" }), 1`);
   await wait(`!!document.querySelector(".card.profile .avatar-picks [data-none]")`, "the profile picker");
-  check(await ev(`(() => { const n = document.querySelector(".card.profile .avatar-picks [data-none]"); return n.textContent.includes("Aa") && !n.innerHTML.includes("megaphone"); })()`), "the profile's no-picture tile is still Aa");
+  // A wait, not a one-shot read: an incoming event may re-render the screen in between.
+  await wait(`(() => { const n = document.querySelector(".card.profile .avatar-picks [data-none]"); return !!n && n.textContent.includes("Aa") && !n.innerHTML.includes("megaphone"); })()`, "the profile's no-picture tile is still Aa");
+  check(true, "the profile's no-picture tile is still Aa");
   await ev(`window.__echo.go({ name: "channelInfo", id: window.__echo.client.convs.find((c) => c.kind === "channel").id }), 1`);
   await wait(`!!document.querySelector(".group-pic .avatar-picks [data-none]")`, "the channel picker again");
 

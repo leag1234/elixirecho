@@ -3,7 +3,6 @@
   "name": "Echo",
   "short_name": "Echo",
   "description": "Private, end-to-end encrypted messages. No account, no phone number.",
-  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "background_color": "#E4FF5C",

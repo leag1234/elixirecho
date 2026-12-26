@@ -81,6 +81,7 @@ step "invitation from a computer" "SEND DESKTOP OK\|SEND DESKTOP SKIPPED" deno r
 step "Android browser: the app first" "GETAPP OK\|GETAPP SKIPPED" deno run -A web/app/dev/test-getapp.js "http://127.0.0.1:$PORT/app/"
 step "Android: a choice, not a wall" "INSTALL CHOICE OK\|INSTALL CHOICE SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-install-choice.js "http://127.0.0.1:$PORT/app/"
 step "browser → app, nothing to do" "TRANSFER OK\|TRANSFER SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-transfer.js "http://127.0.0.1:$PORT/app/"
+step "iPhone: Safari → home screen" "IOS MOVE OK\|IOS MOVE SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-ios-move.js "http://127.0.0.1:$PORT/app/"
 step "a photo from a phone" "ATTACH OK\|ATTACH SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-attach.js "http://127.0.0.1:$PORT/app/"
 step "conversations: scroll, archive, delete" "CONVLIST OK\|CONVLIST SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-convlist.js "http://127.0.0.1:$PORT/app/"
 step "who is who in a group" "GROUP MEMBER OK\|GROUP MEMBER SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-group-member.js "http://127.0.0.1:$PORT/app/"
