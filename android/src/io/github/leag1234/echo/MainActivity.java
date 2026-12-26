@@ -460,6 +460,12 @@ public class MainActivity extends Activity {
         // The browser's "continue in the app", the app being installed already: its state comes along
         // (taken only once that browser confirms it made it, main.js).
         if (u.isHierarchical() && u.getQueryParameter("transfer") != null) return "#transfer=" + Uri.encode(u.getQueryParameter("transfer"));
+        // A channel link opened in a browser first: its "Open the app" carries the channel (an intent:// address
+        // has no room for a #fragment). Only the channel link's own characters.
+        if (u.isHierarchical() && u.getQueryParameter("c") != null) {
+            String c = u.getQueryParameter("c");
+            return c.matches("[A-Za-z0-9_-]{53,120}") ? "#c=" + c : "";
+        }
         if (u.isHierarchical() && u.getQueryParameter("handoff") != null) {
             if ("none".equals(u.getQueryParameter("handoff"))) return "#handoff=none";
             return "old".equals(u.getQueryParameter("from")) ? "#handoff=old" : "#handoff";

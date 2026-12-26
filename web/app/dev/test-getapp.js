@@ -52,6 +52,14 @@ try {
   const open = await ev(`[...document.querySelectorAll("a")].find((a) => /déjà installée/.test(a.textContent))?.href || ""`);
   check(open.startsWith("intent://elixirecho.org/app/#Intent;") && open.includes("package=io.github.leag1234.echo"), "first screen: open the app if installed");
   check(!(await text()).includes("Comment vos amis"), "no name asked before the choice");
+  // A channel link opened in a browser (LinkedIn's, for one): "open the app" carries the channel.
+  const chan = "AQbvoClymKeJKiZTSjQSsisOszA_Wqc-bwxhMpEtT8IxyrT6tNzt4UtcpRlU-RtquQAAAAA";
+  await send("Page.navigate", { url: `${APP}#c=${chan}` });
+  await wait(`document.body.innerText.includes("Installez l'app Echo") && location.hash.includes("c=")`, "get-app screen, channel link");
+  const openChan = await ev(`[...document.querySelectorAll("a")].find((a) => /déjà installée/.test(a.textContent))?.href || ""`);
+  check(openChan.startsWith(`intent://elixirecho.org/app/?c=${chan}#Intent;`), "channel link: the app opens on the channel");
+  await send("Page.navigate", { url: APP });
+  await wait(`document.body.innerText.includes("Installez l'app Echo") && !location.hash`, "get-app screen again");
 
   await click(/Continuer dans le navigateur/);
   await wait(`!!document.getElementById("name")`, "onboarding in the browser");

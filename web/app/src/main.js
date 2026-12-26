@@ -3646,7 +3646,8 @@ function renderGetApp() {
       // Already installed: open it (a new profile there), or move this one there with its conversations.
       fresh ? [installButton("button primary big", t("wall.install"), view.next),
         h("p", { class: "hint" }, t("wall.installHint")),
-        h("a", { class: "button", href: appIntent("", true) }, t("getapp.open"))]
+        // A channel link opened in a browser (an app's own, e.g. LinkedIn's): the app opens on that channel.
+        h("a", { class: "button", href: appIntent(channelHash() ? `?c=${channelHash()}` : "", true) }, t("getapp.open"))]
         : choices),
     fresh
       ? h("button", { class: "text", onclick: () => { try { localStorage.setItem("echo-web-ok", "1"); } catch {} ui.webOk = true; render(); } }, t("getapp.browser"))
