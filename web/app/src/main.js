@@ -204,11 +204,20 @@ window.echoBack = () => {
 };
 
 // --- invite in the URL fragment ---------------------------------------------------------------
+// "Add to Home Screen" on iOS saves the address the page was LOADED from, not one rewritten since with
+// history.replaceState (seen on a real iPhone: the home-screen app reopened the invitation link of the mail).
+// So in Safari on iOS an address that must change for good is loaded again: what it held stays in this
+// tab (sessionStorage), and a secret or a foreign code can never end up as the home-screen app's address.
+const iosBrowserTab = () => isIOS && !inApp && !(matchMedia("(display-mode: standalone)").matches || navigator.standalone === true);
+function setAddress(url) {
+  history.replaceState(null, "", url);
+  if (iosBrowserTab()) location.reload();
+}
 function takeInviteFromUrl() {
   const m = location.hash.match(/[#&]i=([A-Za-z0-9_-]+)/);
   if (m) {
     try { sessionStorage.setItem(INVITE_KEY, m[1]); } catch {}
-    history.replaceState(null, "", location.pathname + location.search); // drop the secret from the address bar
+    setAddress(location.pathname + location.search); // drop the secret from the address bar (and, on iOS, from what a home-screen app would save)
   }
   let raw = null;
   try { raw = sessionStorage.getItem(INVITE_KEY); } catch {}
@@ -222,7 +231,7 @@ function takeLinkFromUrl() {
   const m = location.hash.match(/[#&]l=([A-Za-z0-9_-]+)/);
   if (m) {
     try { sessionStorage.setItem(LINK_KEY, m[1]); sessionStorage.setItem(`${LINK_KEY}-h`, /[#&]h=1/.test(location.hash) ? "1" : ""); } catch {}
-    history.replaceState(null, "", location.pathname + location.search);
+    setAddress(location.pathname + location.search);
   }
   let raw = null;
   try { raw = sessionStorage.getItem(LINK_KEY); } catch {}
@@ -3507,7 +3516,7 @@ async function startTransfer(next, { open = false, ios = false } = {}) {
   await client.save();
   await client.pause(transfer);
   if (ios) {
-    history.replaceState(null, "", `${location.pathname}#move=${moveHash}`);
+    setAddress(`${location.pathname}#move=${moveHash}`); // loaded again: the address iOS will save
     return go({ name: "home" });
   }
   if (open) location.href = appIntent(`?transfer=${encodeURIComponent(mark)}`); // the app is there already
@@ -3527,7 +3536,7 @@ function installButton(cls, label, next, { open = false } = {}) {
 function renderMoved() {
   const tr = client.moved;
   const ios = tr.kind === "ios";
-  if (tr.status === "claimed" && ios && location.hash) history.replaceState(null, "", location.pathname); // nothing to save any more
+  if (tr.status === "claimed" && ios && location.hash) setAddress(location.pathname); // nothing to save any more
   if (tr.status === "claimed") return [
     h("header", { class: "hero" }, appLogo(), h("h1", { class: "t-title-l" }, t(ios ? "moved.iosDoneTitle" : "wall.doneTitle"))),
     h("section", { class: "card" }, h("p", {}, t(ios ? "moved.iosDoneText" : "wall.doneText")),
@@ -4706,13 +4715,14 @@ async function start() {
     if (!m) return null;
     try { return new TextDecoder().decode(b64u.dec(m[1])); } catch { return ""; }
   };
-  const cleanMove = () => history.replaceState(null, "", location.pathname);
+  const cleanMove = () => setAddress(location.pathname); // in Safari: loaded again, see setAddress
   if (iosSafari()) {
     const mark = moveMark();
     const tr = client.moved;
-    if (mark !== null && (!tr || tr.kind !== "ios" || tr.status !== "pending" || mark !== tr.mark)) cleanMove();
-    else if (tr?.kind === "ios" && tr.status === "pending") history.replaceState(null, "", `${location.pathname}#move=${b64u.enc(new TextEncoder().encode(tr.mark))}`);
-    else if (tr?.kind === "ios" && tr.status === "claimed") cleanMove();
+    const ours = tr?.kind === "ios" && tr.status === "pending" ? `#move=${b64u.enc(new TextEncoder().encode(tr.mark))}` : null;
+    if (mark !== null && (!ours || mark !== tr.mark)) cleanMove();
+    else if (ours && location.hash !== ours) setAddress(`${location.pathname}${ours}`);
+    else if (!ours && location.hash.startsWith("#move=")) cleanMove();
   } else if (isIOS && installed()) {
     const mark = moveMark();
     if (mark !== null) {

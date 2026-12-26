@@ -300,10 +300,19 @@ try {
     `!!document.getElementById("reply") && document.body.innerText.includes("Coucou Bob")`,
     "invitation read",
   );
+  // iOS saves, for the home screen, the address a page was LOADED from: the invitation's secret must leave
+  // it by a real load, not only by a rewrite of the address bar (seen on a real iPhone).
+  check(
+    await safari.ev(`location.hash === "" && performance.getEntriesByType("navigation")[0]?.type === "reload"`),
+    "Safari: the invitation's address is loaded again, clean",
+  );
   await safari.ev(
     `(() => { const n = document.getElementById("name"); if (n) n.value = "Bob"; document.getElementById("reply").value = "Salut Alice"; document.getElementById("reply").form.requestSubmit(); return 1; })()`,
   );
+  await safari.ev(`window.__beforeInstall = 1`);
   const moved = await startMove(safari, "Safari");
+  await safari.wait(`!window.__beforeInstall && location.hash.startsWith("#move=") && !!window.__echo?.client`, "Safari: loaded again at the move address");
+  check(true, "Safari: the move address is the one the page was loaded from");
   check(
     moved.hash.length < 2000,
     `Safari: the move address is short (${moved.hash.length} bytes)`,
@@ -415,6 +424,10 @@ try {
   await victim.wait(
     `!!document.getElementById("name") && location.hash === ""`,
     "foreign mark: removed before anything else",
+  );
+  check(
+    await victim.ev(`performance.getEntriesByType("navigation")[0]?.type === "reload"`),
+    "foreign mark: removed by a real load (what iOS would save is clean)",
   );
   check(
     !(await victim.ev(`!!window.__echo?.client?.me`)),
