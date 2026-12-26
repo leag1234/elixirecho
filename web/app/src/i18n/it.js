@@ -1163,6 +1163,7 @@ export default {
   "channel.joinTextOwner": "Entrare nel canale {name} di {owner}?",
   "channel.loading": "Ricerca del canale…",
   "channel.linkBad": "Questo link del canale non è valido.",
+  "channel.notFoundYet": "Ancora non trovato. Controlla la connessione; se continua, il link potrebbe essere stato sostituito: chiedi quello attuale a chi te l'ha condiviso.",
   "channel.noPosts": "Ancora nessuna pubblicazione",
   "channel.previewBy": "{name}: ",
   "channel.owner": "Proprietario",

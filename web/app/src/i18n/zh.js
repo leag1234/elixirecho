@@ -1162,6 +1162,7 @@ export default {
   "channel.joinTextOwner": "加入 {owner} 的频道 {name}？",
   "channel.loading": "正在查找频道…",
   "channel.linkBad": "这个频道链接无效。",
+  "channel.notFoundYet": "仍未找到。请检查网络连接；如果一直这样，链接可能已被更换：请向分享者索取当前链接。",
   "channel.noPosts": "还没有帖子",
   "channel.previewBy": "{name}：",
   "channel.owner": "所有者",

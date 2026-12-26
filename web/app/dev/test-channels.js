@@ -52,6 +52,29 @@ try {
   await extra.leaveChannel(ch(extra).id);
   await until(() => alice.channelSubscribers(ch(alice)) === 2, "a subscriber who leaves is no longer counted");
 
+  // Someone opens the link, does not join, restarts the app and opens the link again: the channel is found.
+  const lookerStore = mem();
+  let looker = await client("Looker", lookerStore);
+  const lookLink = alice.channelLink(cAlice.id);
+  const firstLook = await looker.peekChannel(lookLink);
+  await until(() => firstLook.info?.name === "Storm alerts", "the link shows the channel");
+  await looker.save(); await looker.pool.close();
+  looker = await client(null, lookerStore);
+  const secondLook = await looker.peekChannel(lookLink);
+  await until(() => secondLook.info?.name === "Storm alerts", "after a restart without joining, the link shows the channel again", 15000);
+  await looker.joinChannel(lookLink);
+  await until(() => ch(looker)?.posts.some((p) => p.text === "Take shelter at six"), "and joining it then brings its posts");
+  await looker.leaveChannel(ch(looker).id); await looker.pool.close();
+  await until(() => alice.channelSubscribers(ch(alice)) === 2, "the looker who left is no longer counted");
+
+  // The owner's app sends the channel's info again once a week, so that a link opened a month later still works.
+  const infoBefore = ch(alice).infoAt;
+  await alice.renewChannelInfo();
+  check(ch(alice).infoAt === infoBefore, "info just sent is not sent again");
+  ch(alice).infoAt = Date.now() - 8 * 86400000;
+  await alice.renewChannelInfo();
+  await until(() => ch(alice).infoAt > Date.now() - 60000, "info a week old is sent again");
+
   // A photo post shows at once while its photo uploads (slow file server), then goes out; a failed upload says so.
   const meta = { x: "ab".repeat(32), k: "k".repeat(44), iv: "i".repeat(16), urls: [], size: 1234, name: "storm.jpg", mime: "image/jpeg", w: 10, h: 10 }; // as in test-posts.js
   alice.uploadFile = async () => { await sleep(1500); return { ...meta }; };

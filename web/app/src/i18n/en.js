@@ -1171,6 +1171,7 @@ export default {
   "channel.joinTextOwner": "Join the channel {name} from {owner}?",
   "channel.loading": "Looking for the channel…",
   "channel.linkBad": "This channel link is not valid.",
+  "channel.notFoundYet": "Still not found. Check your connection; if it keeps on, the link may have been replaced: ask whoever shared it for the current one.",
   "channel.noPosts": "No posts yet",
   "channel.previewBy": "{name}: ",
   "channel.owner": "Owner",

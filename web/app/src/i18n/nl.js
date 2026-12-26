@@ -1163,6 +1163,7 @@ export default {
   "channel.joinTextOwner": "Deelnemen aan het kanaal {name} van {owner}?",
   "channel.loading": "Kanaal zoeken…",
   "channel.linkBad": "Deze kanaallink is ongeldig.",
+  "channel.notFoundYet": "Nog steeds niet gevonden. Controleer je verbinding; blijft het zo, dan is de link misschien vervangen: vraag de huidige link aan wie hem deelde.",
   "channel.noPosts": "Nog geen berichten",
   "channel.previewBy": "{name}: ",
   "channel.owner": "Eigenaar",

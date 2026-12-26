@@ -27,6 +27,7 @@ const MAX_SEEN_IDS = 50, MAX_VIEWERS = 5000, SEEN_EVERY_MS = 10000;
 // Subscribers: each reader's app says "here" under its random per-channel key when it joins, then again
 // every week while the channel stays on the device, and "bye" when it leaves. The owner and moderators
 // count the distinct keys heard from in the last 30 days: how many, never who.
+const INFO_RENEW_MS = 7 * 86400000;
 const HERE_EVERY_MS = 7 * 86400000, HERE_WINDOW_MS = 30 * 86400000, MAX_AUDIENCE = 50000;
 
 async function hkdf(secret, label, len = 32) {
@@ -273,6 +274,14 @@ export const channelMethods = {
     if (keys.length > MAX_AUDIENCE) { // the oldest go first
       const since = Date.now() - HERE_WINDOW_MS;
       for (const k of keys) if (c.audience[k] < since) delete c.audience[k];
+    }
+  },
+  // At start, owner: the channel's info again once a week. Those who open the link look back 30 days
+  // (and relays forget old events): without it, a channel left unchanged for a month could not be joined.
+  async renewChannelInfo() {
+    for (const c of this.convs) {
+      if (!this.isChannelOwner(c) || c.closed || Date.now() - (c.infoAt || 0) < INFO_RENEW_MS) continue;
+      try { await this.enqueue(async () => { await this._publishChannelInfo(c); await this.save(); }, { background: true }); } catch (e) { console.warn("channel info", e); }
     }
   },
   async renewChannelListings() {
@@ -749,7 +758,9 @@ export const channelMethods = {
     if (m.t === "close") return this._onChannelClose(c, m);
   },
   async onChannelPeek(peek, evt) {
-    peek.seen ||= new Set(); peek.seen.add(evt.id);
+    peek.seen ||= new Set();
+    if (peek.seen.has(evt.id)) return;
+    peek.seen.add(evt.id);
     let m;
     try { const raw = await channelOpen(peek.key, evt.content); m = cleanChannelBody(raw, Date.now()); if (m) m.raw = raw; } catch { return; }
     if (m?.t !== "info") return;

@@ -795,6 +795,7 @@ export class Client {
     await this.resubscribe();
     this.renewChannelListings().catch((e) => console.warn("channel listings", e));
     this.renewChannelPresence().catch((e) => console.warn("channel presence", e));
+    this.renewChannelInfo().catch((e) => console.warn("channel info", e));
     // A shared group link's hello expires on the relays: publish it again so the link keeps working.
     for (const inv of this.invites.filter((i) => i.shared && i.kind === "group" && this.onNet(i))) {
       try { await this.republishGroupHello(inv); } catch (e) { console.warn("group hello", e); }
@@ -2446,7 +2447,10 @@ export class Client {
     const rejoin = !conv && !ctl && this.convs.find((c) => c.rejoin?.wt === h);
     const hello = this.peeks.has(h) || this.joins.some((j) => j.helloTag === h);
     const link = this.links.find((l) => l.tagIn === h || l.wtIn === h);
-    this.seen.add(evt.id);
+    // A channel looked at but not joined: not remembered as seen (that list is kept across restarts),
+    // or reopening its link later would never find the channel's info again.
+    const peekOnly = channelPeek && !inv && !join && !conv && !ctl && !rejoin && !hello;
+    if (!peekOnly) this.seen.add(evt.id);
     if (inv) await this.onJoin(inv, evt);
     else if (join) await this.onWelcome(join, evt);
     else if (channel) await this.onChannelEvent(channel, evt);

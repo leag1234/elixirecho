@@ -2042,6 +2042,7 @@ function renderChannelDir() {
   return [h("header", { class: "bar" }, back(), h("h1", {}, t("channel.searchTitle"))), search, renderChannelDirResults()];
 }
 
+const CHANNEL_SLOW_MS = 20000; // still looking after this: say what may be wrong (and keep looking)
 function renderChannelJoin() {
   const raw = view.link || channelHash();
   if (!raw) return go({ name: "home" });
@@ -2052,7 +2053,10 @@ function renderChannelJoin() {
       if (view.listing) return client.verifyChannelListing(p.info, view.listing, raw).then((ok) => { ui.channelPeek.listingOk = ok; render(); });
       render();
     }).catch(() => { ui.channelPeek.error = true; render(); });
+    const peek = ui.channelPeek;
+    setTimeout(() => { if (ui.channelPeek === peek && !peek.entry?.info) render(); }, CHANNEL_SLOW_MS + 100);
   }
+  const slow = !ui.channelPeek.entry?.info && Date.now() - ui.channelPeek.started > CHANNEL_SLOW_MS;
   const info = ui.channelPeek.entry?.info;
   const listingOk = !view.listing || ui.channelPeek.listingOk === true;
   return [h("header", { class: "bar" }, back(), h("h1", {}, t("channel.joinTitle"))),
@@ -2060,6 +2064,7 @@ function renderChannelJoin() {
       h("p", { class: "section-title" }, icon("megaphone", "inline"), info?.name || t("channel.loading")),
       info?.about ? h("p", { class: "channel-about" }, info.about) : null,
       h("p", {}, info ? t(info.ownerName ? "channel.joinTextOwner" : "channel.joinText", { name: info.name, owner: info.ownerName }) : ui.channelPeek.error ? t("channel.linkBad") : t("channel.loading")),
+      slow && !ui.channelPeek.error ? h("p", { class: "hint" }, t("channel.notFoundYet")) : null,
       view.listing && ui.channelPeek.listingOk === false ? h("p", { class: "hint danger" }, t("channel.listingBad")) : null,
       h("div", { class: "actions" },
         h("button", { class: "primary", disabled: !info || !listingOk, onclick: async (e) => {
