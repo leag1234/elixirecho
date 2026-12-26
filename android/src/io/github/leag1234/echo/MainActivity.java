@@ -154,6 +154,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume(); visible = true; current = this;
+        Push.clear(this, null); // the generic "New message": Echo is on screen, its list says what is new
         if (MeshService.shouldRun(this)) startForegroundService(new Intent(this, MeshService.class));
         if (loaded) web.evaluateJavascript("window.echoResumed && window.echoResumed()", null); // e.g. read the contacts again
     }
@@ -861,6 +862,10 @@ public class MainActivity extends Activity {
         public void notify(String title, String body, String conv) {
             if (!visible) Push.notify(MainActivity.this, title, body, conv);
         }
+
+        /** A conversation was read on screen: its notification goes. */
+        @JavascriptInterface
+        public void clearNotification(String conv) { Push.clear(MainActivity.this, conv); }
 
         // --- updates of the APK (Updater) --------------------------------------------------------------
         @JavascriptInterface

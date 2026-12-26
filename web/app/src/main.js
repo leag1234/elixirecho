@@ -2155,7 +2155,7 @@ function channelPostItem(c, p) {
 }
 
 function renderChannel(c) {
-  if (document.visibilityState === "visible") client.markRead(c.id);
+  if (document.visibilityState === "visible") readNow(c);
   const titleGo = () => go({ name: "channelInfo", id: c.id });
   const writer = client.isChannelModerator(c) && !c.closed;
   const role = c.role === "owner" ? t("channel.owner") : c.role === "moderator" ? t("channel.moderator") : null;
@@ -2617,7 +2617,7 @@ function renderChat() {
   const c = client.convs.find((c) => c.id === view.id);
   if (!c) return go({ name: "home" });
   if (c.kind === "channel") return renderChannel(c);
-  if (document.visibilityState === "visible") client.markRead(c.id);
+  if (document.visibilityState === "visible") readNow(c);
   const group = c.kind === "group";
   const peer = group ? null : c.people?.find((p) => !p.me);
   const n = c.members.length;
@@ -4399,6 +4399,13 @@ async function disablePush() {
 // What a message's notification shows (Settings → Notifications): "full" who and what, "sender" who
 // only, "discreet" neither who nor which group, "none" nothing. A muted conversation shows nothing.
 const notifyLevel = () => client.prefs.notifyLevel || "full";
+// A conversation on screen is read: its notifications go too (the one tapped goes by itself, not the
+// others; and Echo may be opened from its icon instead), the Android app's as the browser's.
+function readNow(c) {
+  client.markRead(c.id);
+  try { window.EchoAndroid?.clearNotification?.(c.id); } catch {}
+  navigator.serviceWorker?.getRegistration().then((reg) => reg?.getNotifications?.({ tag: c.id })).then((ns) => ns?.forEach((n) => n.close())).catch(() => {});
+}
 async function notify(conv, m) {
   if (!canNotify || !client.prefs.notify || Notification.permission !== "granted" || (document.visibilityState === "visible" && !background)) return;
   const level = notifyLevel();

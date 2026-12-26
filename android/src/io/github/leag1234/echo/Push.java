@@ -153,6 +153,14 @@ final class Push {
         nm.notify(wake ? WAKE_ID : conv.hashCode() | 2, b.build());
     }
 
+    /** Removes a conversation's notification (conv given) and the generic wake-up one. */
+    static void clear(Context c, String conv) {
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        if (nm == null) return;
+        nm.cancel(WAKE_ID);
+        if (conv != null && !conv.isEmpty()) nm.cancel(conv.hashCode() | 2);
+    }
+
     static final int UPDATED_ID = 5; // conversations' ids always have bit 2 set
 
     /** After an update started from Echo: "Echo is up to date", a tap opens it. MainActivity removes it. */
