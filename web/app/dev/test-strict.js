@@ -79,9 +79,12 @@ await until(() => b.messages.some((m) => m.text === "the next one"), "the next m
 const copy = kept.at(-1).content;
 if (!(await canDecrypt(copy))) throw new Error("test setup: the skipped key should still be kept at first");
 log("Bob read the next message: the key of the one he missed is kept for now (late arrivals)");
-await until(() => b.keyClock && Object.keys(b.keyClock).length === 0 && b.keysPurged, "kept keys dropped", 10000).catch(() => {});
-await sleep(4000);
-if (await canDecrypt(copy)) throw new Error("the key of a missed strict message is still kept");
+// Dropped 3 s after a sweep (every 2 s) first saw it: up to about 7 s from here. Waited for, with a limit.
+const t0 = Date.now();
+while (await canDecrypt(copy)) {
+  if (Date.now() - t0 > 12000) throw new Error("the key of a missed strict message is still kept");
+  await sleep(300);
+}
 await alice.send(a.id, "still fine");
 await until(() => b.messages.some((m) => m.text === "still fine"), "messages still flow after the purge");
 log("after the delay, the copy a relay kept can no longer be decrypted from Bob's device; messages still flow");

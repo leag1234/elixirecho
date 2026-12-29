@@ -65,6 +65,7 @@ step "a group's picture" "GROUP PIC OK" $DENO_NET web/app/dev/test-group-pic.js
 step "renaming a conversation" "RENAME OK" $DENO_NET web/app/dev/test-rename.js
 step "handing a group over" "HANDOVER OK" $DENO_NET web/app/dev/test-handover.js
 step "group invitation link" "GROUP LINK OK" $DENO_NET web/app/dev/test-group-link.js
+step "push: a linked device wakes the others" "PUSH LINKED OK" $DENO_NET web/app/dev/test-push-linked.js
 step "a device closed while the group changed" "OFFLINE DEVICE OK" $DENO_NET web/app/dev/test-offline-device.js
 step "deleted before it arrived" "EARLY OK" $DENO_NET web/app/dev/test-early.js
 step "posts in groups" "POSTS OK" $DENO_NET web/app/dev/test-posts.js

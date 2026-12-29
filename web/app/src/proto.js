@@ -32,6 +32,12 @@ import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import { Pool, signEvent, KIND, EPH_KIND } from "./nostr.js";
 import { MeshRelay } from "./mesh.js";
 // A relay on the internet took it (not only the Bluetooth relay of offline mode).
+// Where to wake each member, as a linked device of ours passes it on (keys: members' 16-hex keys).
+const cleanPushTargets = (t) => {
+  if (!t || typeof t !== "object" || Array.isArray(t)) return undefined;
+  const out = Object.fromEntries(Object.entries(t).slice(0, 1000).filter(([k]) => /^[0-9a-f]{16}$/.test(k)).map(([k, v]) => [k, cleanPushTarget(v)]).filter(([, v]) => v && !v.off));
+  return Object.keys(out).length ? out : undefined;
+};
 const netOk = (acks) => (acks || []).some((a) => a.ok && !String(a.relay || "").startsWith("mesh:"));
 import { POST_KINDS, cleanPostPayload, cleanArchivedPosts, postMethods } from "./posts.js";
 import { channelMethods } from "./channels.js";
@@ -1435,6 +1441,8 @@ export class Client {
         certs: conv.adminCerts?.length ? conv.adminCerts : undefined,
         messages: conv.messages.map(({ evt, ...m }) => m),
         posts: conv.posts?.length ? conv.posts.map(({ src, reports, reported, status, ...p }) => p) : undefined,
+        // Where to wake the others: without it, a message written on the new device woke nobody.
+        pushTargets: conv.pushTargets && Object.keys(conv.pushTargets).length ? conv.pushTargets : undefined,
         kp: b64(encode(keyPackageEncoder, kp.publicPackage)), priv: b64(encode(privateKeyPackageEncoder, kp.privatePackage)),
       });
       link.shared.push(conv.id);
@@ -1553,6 +1561,7 @@ export class Client {
         groupId: e.groupId, creator: e.creator, kind: e.kind, name: nameStr(e.name, 60), nameV: Number.isFinite(e.nameV) && e.nameV > 0 ? e.nameV : undefined, tag: e.tag, pic: e.kind === "group" ? cleanGroupPic(e.pic) : null, peerName: nameStr(e.peerName, 40), label: nameStr(e.label, 60),
         contact: null, relays: hosts(e.relays).length ? hosts(e.relays) : this.relaysNow(), net: e.net === "tor" || e.net === "clear" ? e.net : undefined, role: e.role === "creator" ? "member" : str(e.role, 10),
         verified: e.verified === true, code: str(e.code, 40), messages, posts: e.kind === "group" ? cleanArchivedPosts(e.posts) : [], kp: e.kp, priv: e.priv, at: Date.now(), certs: cleanCerts(e.certs),
+        pushTargets: cleanPushTargets(e.pushTargets),
       });
     }
     await this.tryLinkWelcomes(link);
@@ -1591,6 +1600,7 @@ export class Client {
       if (p.pic && !conv.pic) conv.pic = p.pic;
       if (p.nameV && !conv.nameV) conv.nameV = p.nameV;
       if (p.posts?.length) conv.posts = p.posts;
+      if (p.pushTargets) conv.pushTargets = { ...p.pushTargets, ...(conv.pushTargets || {}) };
       conv.messages = [...p.messages, this.sysMsg("system.historyRestored", { device: link.label })];
       if (p.verified && p.code === conv.code) conv.verified = true;
       await this.resubscribe();
@@ -3242,6 +3252,14 @@ export class Client {
       if (conv.kind === "group") try { this.onAlert(conv, "system.membersJoined", { n: added.length, names: added.join(", ") }); } catch (e) { console.warn(e); }
     }
     if (gone.length) conv.messages.push(this.sysMsg("system.membersLeft", { n: gone.length, names: gone.join(", ") }));
+    // A device came in (someone's new phone, a linked computer): it does not know where to wake us, as our
+    // address was given before it was there. Given again, in conversations of a reasonable size (in a big
+    // group every member would send one at each arrival), a few seconds later, each device at its own time.
+    const mineKey = this.myKey(conv);
+    if (this.pushTarget && nowList.length <= (this.reannounceMax ?? 30) && addedL.some((m) => m.key.slice(0, 16) !== mineKey)) {
+      delete conv.pushAnnounced;
+      setTimeout(() => this.enqueue(() => this.announcePush(conv)).catch((e) => console.warn("push again", e)), (this.reannounceMs ?? 2000) + Math.random() * (this.reannounceMs ?? 8000));
+    }
   }
 
   async onGroupMessage(conv, content) {
