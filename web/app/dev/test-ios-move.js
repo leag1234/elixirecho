@@ -392,8 +392,9 @@ try {
     `!!window.__echo?.client?.me && location.hash === ""`,
     "reopen: starts normally with a clean address",
   );
-  check(
-    (await home.text()).includes("Bien reçu sur l'iPhone"),
+  // The profile is loaded a moment before the first screen is drawn.
+  await home.wait(
+    `document.body.innerText.includes("Bien reçu sur l'iPhone")`,
     "reopen: the same state is there",
   );
   check(

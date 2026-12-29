@@ -43,6 +43,8 @@ const send = (method, params = {}) => new Promise((res) => { const i = ++id; pen
 const ev = async (expr) => (await send("Runtime.evaluate", { expression: expr, returnByValue: true, awaitPromise: true }))?.result?.value;
 const wait = async (expr, what, ms = 30000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr)) return true; await new Promise((r) => setTimeout(r, 300)); } throw new Error("timeout: " + what); };
 const done = async (code) => { try { proc.kill(); } catch {} await new Promise((r) => setTimeout(r, 300)); try { Deno.removeSync(profile, { recursive: true }); Deno.removeSync(SP, { recursive: true }); } catch {} Deno.exit(code); };
+// Runs this file again for one of its other parts.
+const runPart = (env) => new Deno.Command(Deno.execPath(), { args: ["run", "-A", "--config", new URL("../../../bots/deno.json", import.meta.url).pathname, new URL(import.meta.url).pathname, APP], env }).output(); // OC_TEST_RELAY is inherited
 try {
 // Local test relay (tools/test-relay.js): the page gets its address before any of its scripts run, and
   // its CSP (which only allows secure relays) is bypassed for this test browser only.
@@ -65,6 +67,12 @@ try {
   await send("Page.navigate", { url: APP });
   await wait(`!!document.getElementById("name")`, "onboarding");
   console.log("BarcodeDetector:", await ev(`("BarcodeDetector" in window) ? BarcodeDetector.getSupportedFormats().then(f => f.join(",")) : "absent"`));
+  // Chrome on Linux has no QR decoder: only the part without one can run there.
+  if (!NODETECT && !STALL && !(await ev(`"BarcodeDetector" in window`))) {
+    const fallback = new TextDecoder().decode((await runPart({ NODETECT: "1" })).stdout).includes("SCAN FALLBACK OK");
+    console.log(fallback ? "SCAN OK (this Chrome has no QR decoder: only the pasted link is checked)" : "SCAN FAILED (fallback)");
+    await done(fallback ? 0 : 1);
+  }
   await ev(`(() => { const i = document.getElementById("name"); i.value = "Bob"; i.form.requestSubmit(); return 1; })()`);
   await wait(`!!document.querySelector('button[aria-label="Scanner un code"]')`, "home with scan button");
   await ev(`document.querySelector('button[aria-label="Scanner un code"]').click(), 1`);
@@ -95,10 +103,10 @@ try {
   if (NODETECT) { console.log("SCAN FALLBACK OK"); await done(0); }
   console.log("scan with the browser's decoder: ok");
   try { proc.kill(); } catch {}
-  const child = await new Deno.Command(Deno.execPath(), { args: ["run", "-A", "--config", new URL("../../../bots/deno.json", import.meta.url).pathname, new URL(import.meta.url).pathname, APP], env: { NODETECT: "1", ...(TEST_RELAY ? { OC_TEST_RELAY: TEST_RELAY } : {}) } }).output();
+  const child = await runPart({ NODETECT: "1" });
   const out = new TextDecoder().decode(child.stdout);
   console.log(out.trim().split("\n").slice(-2).join("\n"));
-  const stall = new TextDecoder().decode((await new Deno.Command(Deno.execPath(), { args: ["run", "-A", "--config", new URL("../../../bots/deno.json", import.meta.url).pathname, new URL(import.meta.url).pathname, APP], env: { STALL: "1", ...(TEST_RELAY ? { OC_TEST_RELAY: TEST_RELAY } : {}) } }).output()).stdout);
+  const stall = new TextDecoder().decode((await runPart({ STALL: "1" })).stdout);
   console.log(stall.trim().split("\n").slice(-1).join("\n"));
   const ok = out.includes("SCAN FALLBACK OK") && stall.includes("SCAN STALL OK");
   console.log(ok ? "SCAN OK" : "SCAN FAILED (fallback or stalled camera)");

@@ -26,4 +26,8 @@ jobs:
         env:
           CI: "1"
           CHROME: /usr/bin/google-chrome
+          # The browser tests read the French interface and a French phone number. Chrome on Linux ignores
+          # --lang and takes its language from LANGUAGE.
+          LANGUAGE: fr_FR
+          TZ: Europe/Paris
         run: tools/test-all.sh "${{ github.event.inputs.mode || 'quick' }}"

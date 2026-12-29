@@ -7,7 +7,9 @@ const chromePath = [Deno.env.get("CHROME"), "/Applications/Google Chrome.app/Con
 if (!chromePath) { console.log("CHAT HEADER SKIPPED: no Chrome found (set CHROME)"); Deno.exit(0); }
 const profile = await Deno.makeTempDir();
 const port = 9800 + Math.floor(Math.random() * 500);
-const proc = new Deno.Command(chromePath, { args: ["--headless=new", "--mute-audio", `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, "--no-first-run", "--lang=fr", "about:blank"], stdout: "null", stderr: "null" }).spawn();
+// A server has no mouse, and Chrome then takes it for a touch screen: say that there is one, as on a computer.
+const MOUSE = "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4";
+const proc = new Deno.Command(chromePath, { args: ["--headless=new", MOUSE, "--mute-audio", `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, "--no-first-run", "--lang=fr", "about:blank"], stdout: "null", stderr: "null" }).spawn();
 let target;
 for (let i = 0; i < 50 && !target; i++) { await new Promise((r) => setTimeout(r, 200)); try { target = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === "page"); } catch {} }
 if (!target) { console.log("CHAT HEADER FAILED: Chrome debugger not ready"); await done(1); }

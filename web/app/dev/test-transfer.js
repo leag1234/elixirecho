@@ -17,7 +17,8 @@ const chromePath = [Deno.env.get("CHROME"), "/Applications/Google Chrome.app/Con
 if (!chromePath) { console.log("TRANSFER SKIPPED: no Chrome found (set CHROME)"); Deno.exit(0); }
 let placedApk = false;
 try { Deno.statSync(`${root}echo.apk`); } catch {
-  const built = [...Deno.readDirSync(`${root}../android/build`)].find((f) => /^echo-.*\.apk$/.test(f.name));
+  let built;
+  try { built = [...Deno.readDirSync(`${root}../android/build`)].find((f) => /^echo-.*\.apk$/.test(f.name)); } catch {} // no build folder at all
   if (!built) { console.log("TRANSFER SKIPPED: no APK (tools/build-android.sh)"); Deno.exit(0); }
   Deno.copyFileSync(`${root}../android/build/${built.name}`, `${root}echo.apk`);
   placedApk = true;
