@@ -92,6 +92,31 @@ export class Relay {
     };
   }
 
+  // A socket that looks open may be dead: in the background the system cut the network and nothing said
+  // so (on Android, messages then waited until something was sent, a read receipt when a chat was opened).
+  // On waking, a question the relay answers at once (a subscription that finds nothing); no answer
+  // within a few seconds, the socket is replaced, which sends every subscription again.
+  probe(ms = this.pool.probeMs ?? 5000) {
+    if (this.probeTimer || this.state !== "open" || this.ws?.readyState !== 1) return;
+    const ws = this.ws;
+    this.probeId = `probe-${Math.random().toString(36).slice(2, 10)}`;
+    this.probeTimer = setTimeout(() => {
+      this.probeTimer = null;
+      this.probeId = null;
+      if (this.ws !== ws || this.state !== "open") return;
+      ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null;
+      try { ws.close(); } catch {}
+      this.ws = null;
+      this.catching.clear();
+      this.lastError = "no answer after waking";
+      clearTimeout(this.retryTimer);
+      this.backoff = 1000;
+      this.state = "idle";
+      this.connect();
+    }, ms);
+    try { ws.send(JSON.stringify(["REQ", this.probeId, { kinds: [KIND], "#h": ["echo-probe"], limit: 0 }])); } catch {}
+  }
+
   // Drops a connection that is still being made, and tries again.
   giveUp(ws, why) {
     if (this.ws !== ws || this.state !== "connecting") return;
@@ -114,7 +139,7 @@ export class Relay {
   // background, where every try fails) connects now; a socket the system closed meanwhile is replaced.
   wake() {
     if (this.state === "closed") return;
-    if (this.state === "open" && this.ws?.readyState === 1) return;
+    if (this.state === "open" && this.ws?.readyState === 1) return this.probe();
     if (this.state === "open") { try { this.ws.onclose = null; this.ws.close(); } catch {} this.ws = null; this.state = "idle"; this.catching.clear(); }
     if (this.state === "connecting" && Date.now() - this.connectingSince > 4000) this.giveUp(this.ws, "restarted"); // begun before
     if (this.state !== "idle") return; // connecting (just now)
@@ -138,6 +163,15 @@ export class Relay {
     let msg;
     try { msg = JSON.parse(data); } catch { return; }
     const [type] = msg;
+    // Anything from the relay: the socket is alive. The probe's own answer stops there.
+    if (this.probeTimer) { clearTimeout(this.probeTimer); this.probeTimer = null; }
+    if (this.probeId && msg[1] === this.probeId) {
+      if (type === "EOSE" || type === "CLOSED") {
+        if (type === "EOSE") try { this.ws?.send(JSON.stringify(["CLOSE", this.probeId])); } catch {}
+        this.probeId = null;
+      }
+      return;
+    }
     if (type === "EVENT") {
       this.lastEvent = Date.now();
       const evt = msg[2];
