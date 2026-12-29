@@ -35,6 +35,8 @@ export default {
   "common.sizeKB": "{n} KB",
   "common.loading": "Wird geladen …",
   "common.startError": "Start fehlgeschlagen",
+  "common.startKeep": "Deinstalliere Echo nicht und lösche seine Daten nicht: Deine Unterhaltungen bleiben auf diesem Gerät. Wenn das wieder passiert, schick uns die Meldung oben.",
+  "common.retry": "Erneut versuchen",
   "common.renderError": "Diese Ansicht kann nicht angezeigt werden: {error}",
   "common.backToChats": "Zurück zu den Chats",
   "common.offline": "Offline: Deine Nachrichten werden gesendet, sobald du wieder online bist.",

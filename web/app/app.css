@@ -936,4 +936,12 @@ button.primary.done { background: var(--primary-soft); color: var(--on-primary-s
 .channel-foot-text { flex: 1; color: var(--text-muted); font-size: var(--fs-body-s); }
 .channel-foot-btn { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); min-height: 2.75rem; padding: 0 var(--space-4); border: 0; border-radius: var(--radius-full); background: var(--primary-soft); color: var(--on-primary-soft); font: inherit; font-weight: 600; cursor: pointer; }
 .channel-foot-btn .i { width: 1.1rem; height: 1.1rem; }
+.channel-foot-text { hyphens: manual; line-height: var(--lh-body-s); }
+/* A phone: the bar stays low (#11 on GitHub): the text gets the width, the button keeps only its bell. */
+@media (max-width: 30rem) {
+  .channel-foot { padding-top: var(--space-2); padding-bottom: max(var(--space-2), env(safe-area-inset-bottom)); }
+  .channel-foot-btn { width: 2.75rem; padding: 0; justify-content: center; }
+  .channel-foot-label { display: none; }
+}
 .avatar.tool-icon.huge { width: 72px; height: 72px; font-size: 30px; }
+.sprite { position: absolute; width: 0; height: 0; overflow: hidden; } /* the icons, put in the page once (main.js loadSprite) */

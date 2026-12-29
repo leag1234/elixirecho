@@ -36,6 +36,8 @@ export default {
   "common.sizeKB": "{n} KB",
   "common.loading": "加载中…",
   "common.startError": "无法启动",
+  "common.startKeep": "请不要卸载 Echo，也不要清除它的数据：你的对话保存在这台设备上。如果再次出现，请把上面的信息发给我们。",
+  "common.retry": "重试",
   "common.renderError": "无法显示此页面：{error}",
   "common.backToChats": "返回聊天列表",
   "common.offline": "当前离线：恢复联网后，你的消息会立即发出。",

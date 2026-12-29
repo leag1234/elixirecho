@@ -187,7 +187,8 @@ const lang = (() => {
   return "en";
 })();
 const T = (k, p = {}) => (TEXTS[lang][k] ?? TEXTS.en[k]).replace(/\{(\w+)\}/g, (m, x) => p[x] ?? m);
-const esc = (v) => String(v).replace(/[<>&"]/g, "");
+// Escaped, not deleted: an invitation's address keeps its "&" (#i=…&c=…) in the "Open" link.
+const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 document.documentElement.lang = lang;
 if (root.querySelector(".loading")) root.querySelector(".loading").textContent = T("checking");
 

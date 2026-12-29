@@ -35,6 +35,8 @@ export default {
   "common.sizeKB": "{n} kB",
   "common.loading": "Laden…",
   "common.startError": "Starten mislukt",
+  "common.startKeep": "Verwijder Echo niet en wis de gegevens niet: je gesprekken blijven op dit apparaat. Gebeurt dit opnieuw, stuur ons dan de melding hierboven.",
+  "common.retry": "Opnieuw proberen",
   "common.renderError": "Dit scherm kan niet worden weergegeven: {error}",
   "common.backToChats": "Terug naar chats",
   "common.offline": "Offline: je berichten worden verstuurd zodra je weer online bent.",

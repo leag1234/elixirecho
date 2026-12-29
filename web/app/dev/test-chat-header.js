@@ -61,6 +61,14 @@ try {
   check(gap < 3, `the state line starts under the name, not centred (${Math.round(gap)} px apart)`);
   await shot("0-one-to-one");
 
+  // a2. Typing does not draw the send button again on each key (its icon blinked on a computer).
+  const keep = await ev(`(() => { const m = document.getElementById("msg"); m.focus(); m.value = "a"; m.dispatchEvent(new Event("input")); window.__sendIcon = document.querySelector(".composer .send svg"); for (const c of "bcdef") { m.value += c; m.dispatchEvent(new Event("input")); } const same = document.querySelector(".composer .send svg") === window.__sendIcon && document.querySelector(".composer .send").classList.contains("has-text"); m.value = ""; m.dispatchEvent(new Event("input")); return same; })()`);
+  check(keep, "typing keeps the send button's icon (no redraw on each key)");
+  // The icons point into the page, not into a separate file (drawn again from it each time: they blinked
+  // when another conversation was opened), and they are drawn.
+  const uses = await ev(`(() => { const u = [...document.querySelectorAll("svg.i use")]; return { n: u.length, inPage: u.filter((x) => /^#ic-/.test(x.getAttribute("href")) && document.getElementById(x.getAttribute("href").slice(1))?.tagName === "symbol").length, drawn: document.querySelector(".composer .send svg").getBBox().width }; })()`);
+  check(uses.n > 3 && uses.inPage === uses.n && uses.drawn > 0, `the icons come from the page itself (${uses.inPage}/${uses.n}, drawn ${uses.drawn} px wide)`);
+
   // b. A long name ellipsizes, the call buttons stay on screen.
   await ev(`window.__echo.client.renameConv(${JSON.stringify(convId)}, "Alice Duval-Martin de la Fontaine").then(() => 1)`);
   await wait(`${header}.querySelector(".chat-name .title").textContent.includes("Fontaine")`, "the long name");

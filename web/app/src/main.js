@@ -77,9 +77,31 @@ let wokeAt = 0; // last time Echo came back to the front (or the network came ba
 
 // --- icons (Lucide subset in icons/sprite.svg, see tools/icons.py) and the seal -------------------------
 const SVGNS = "http://www.w3.org/2000/svg";
+// The sprite is put in the page once (loadSprite): an icon pointing into a separate file is drawn again from
+// it each time it is created, and every icon blinked when a screen was drawn again (a key typed, another
+// conversation opened). Ids get an "ic-" prefix, so a symbol never takes the id of a field or a button.
+let spriteHere = false;
+async function loadSprite() {
+  try {
+    const r = await fetch("icons/sprite.svg");
+    if (!r.ok) return;
+    const doc = new DOMParser().parseFromString(await r.text(), "image/svg+xml");
+    const box = document.createElementNS(SVGNS, "svg");
+    box.setAttribute("aria-hidden", "true");
+    box.setAttribute("class", "sprite");
+    for (const sym of doc.querySelectorAll("symbol[id]")) {
+      const n = document.importNode(sym, true);
+      n.id = `ic-${sym.id}`;
+      box.append(n);
+    }
+    if (!box.childElementCount) return;
+    document.body.append(box);
+    spriteHere = true;
+  } catch {}
+}
 function svgUse(id, cls) {
   const u = document.createElementNS(SVGNS, "use");
-  u.setAttribute("href", `icons/sprite.svg#${id}`);
+  u.setAttribute("href", spriteHere ? `#ic-${id}` : `icons/sprite.svg#${id}`);
   if (cls) u.setAttribute("class", cls);
   return u;
 }
@@ -1516,8 +1538,12 @@ function composer(onText, placeholder = t("chat.placeholder"), onFile = null, co
       onFile ? attachButton(input, onFile, conv) : null),
     sendBtn);
   // Empty field: the round button records a voice message; with text: it sends.
+  // Only when the state changes: a new icon on each key made it blink (the picture is drawn again from the sprite).
   function sendBtn_update() {
     const voice = conv && onFile && canRecord && !filesOffTor() && !meshOnly() && !input.value.trim();
+    const want = voice ? "button" : "submit";
+    if (sendBtn.dataset.mode === want) return;
+    sendBtn.dataset.mode = want;
     sendBtn.type = voice ? "button" : "submit";
     sendBtn.classList.toggle("has-text", !voice);
     sendBtn.replaceChildren(icon(voice ? "mic" : "send-horizontal"));
@@ -2317,8 +2343,9 @@ function renderChannel(c) {
       // Readers: what this place is, and the one thing they may want to do here.
       : c.closed ? null : h("div", { class: "channel-foot" },
         h("span", { class: "channel-foot-text" }, t("channel.readOnly")),
-        h("button", { type: "button", class: "channel-foot-btn", onclick: async () => { await client.setMuted(c.id, client.isMuted(c) ? undefined : null); render(); } },
-          icon(client.isMuted(c) ? "bell" : "bell-off"), t(client.isMuted(c) ? "conv.unmute" : "conv.mute"))),
+        h("button", { type: "button", class: "channel-foot-btn", "aria-label": t(client.isMuted(c) ? "conv.unmute" : "conv.mute"), title: t(client.isMuted(c) ? "conv.unmute" : "conv.mute"),
+          onclick: async () => { await client.setMuted(c.id, client.isMuted(c) ? undefined : null); render(); } },
+          icon(client.isMuted(c) ? "bell" : "bell-off"), h("span", { class: "channel-foot-label" }, t(client.isMuted(c) ? "conv.unmute" : "conv.mute")))),
   ];
 }
 
@@ -4797,7 +4824,7 @@ async function start() {
   try { hint = localStorage.getItem(LANG_KEY); } catch {}
   setLang(detectLang(hint)); // until the saved preference can be read (after unlocking)
   root.replaceChildren(h("p", { class: "loading" }, t("common.loading")));
-  const store = await openStore(profile);
+  const [store] = await Promise.all([openStore(profile), loadSprite()]);
   if (store.locked) {
     if (background) { window.EchoAndroid?.bgDone?.(); return; } // locked by a passcode: the generic notification stays
     await unlockScreen(store);
@@ -5010,6 +5037,9 @@ async function takeShared() {
 }
 
 start().catch((e) => {
-  root.replaceChildren(h("section", { class: "card" }, h("h1", {}, t("common.startError")), h("p", {}, errText(e))));
+  const why = e?.name && e.name !== "Error" && !String(e.message || "").startsWith(e.name) ? `${e.name}: ${e.message}` : errText(e);
+  root.replaceChildren(h("section", { class: "card" }, h("h1", {}, t("common.startError")), h("p", {}, why),
+    h("p", { class: "hint" }, t("common.startKeep")),
+    h("div", { class: "actions" }, h("button", { class: "primary", onclick: () => location.reload() }, t("common.retry")))));
   console.error(e);
 });

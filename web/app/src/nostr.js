@@ -129,7 +129,9 @@ export class Relay {
       if (msg[0] === "CLOSE") this.catching.delete(msg[1]);
       this.ws.send(JSON.stringify(msg));
     }
-    else this.queue.push(msg);
+    // Subscriptions are not queued: on opening, every one in pool.subs is sent (queued too, each went twice,
+    // and a CLOSE kept for a dead socket could close a subscription opened again under the same id).
+    else if (msg[0] !== "REQ" && msg[0] !== "CLOSE") this.queue.push(msg);
   }
 
   onMessage(data) {

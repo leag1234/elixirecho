@@ -40,6 +40,7 @@ step() { # step <name> <marker> <command…>
 
 for l in en fr de nl es it zh; do step "i18n-$l" "0 problem" deno run --allow-read web/app/dev/i18n-check.js "$l"; done
 step "contact cards (vCard)" "VCARD OK" deno run web/app/dev/test-vcard.js
+step "relays: each subscription once" "REQ ONCE OK" deno run --config bots/deno.json web/app/dev/test-req-once.js
 step "Web Push encryption (RFC 8291)" "WEBPUSH OK" deno run web/app/dev/test-webpush.js
 step "contrast (4 themes)" "ALL CONTRAST CHECKS PASS" python3 tools/tokens.py
 step "sending (slow relay)" "SEND OK" $DENO_NET web/app/dev/test-send.js
@@ -95,6 +96,7 @@ step "conversation header" "CHAT HEADER OK\|CHAT HEADER SKIPPED" deno run -A --c
 step "posts: the screen" "POSTS UI OK\|POSTS UI SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-posts-ui.js "http://127.0.0.1:$PORT/app/"
 step "information channels: the screen" "CHANNELS UI OK\|CHANNELS UI SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-channels-ui.js "http://127.0.0.1:$PORT/app/"
 step "public channel directory: the screen" "CHANNEL DIR UI OK\|CHANNEL DIR UI SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-channel-dir-ui.js "http://127.0.0.1:$PORT/app/"
+step "in-app browser: open the full link" "INAPP OK\|INAPP SKIPPED" deno run -A web/app/dev/test-inapp-open.js "http://127.0.0.1:$PORT/app/"
 step "payment requests (euros)" "PAY OK\|PAY SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-pay.js "http://127.0.0.1:$PORT/app/"
 step "links, forwarding, search" "FORWARD OK\|FORWARD SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-forward.js "http://127.0.0.1:$PORT/app/"
 step "notification choices" "NOTIFY SETTINGS OK\|NOTIFY SETTINGS SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-notify-settings.js "http://127.0.0.1:$PORT/app/"

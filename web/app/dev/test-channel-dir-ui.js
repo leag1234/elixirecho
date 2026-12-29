@@ -65,6 +65,11 @@ try {
   if (await stranger.ev(`document.body.innerText.includes(${J(await stranger.T("channel.listingBad"))})`)) throw new Error("a genuine listing is said not to match its owner");
   await stranger.ev(`[...document.querySelectorAll(".actions button.primary")].find((b) => !b.disabled).click(), 1`);
   await stranger.wait(`window.__echo.client.convs.some((c) => c.kind === "channel" && c.name === "Café public")`, "joined from the directory", 20000);
+  // A phone: the bar of a channel where only its owners post stays low, its text has the width (#11 on GitHub).
+  await stranger.wait(`!!document.querySelector(".channel-foot")`, "the channel's bottom bar", 20000);
+  const foot = await stranger.ev(`(() => { const f = document.querySelector(".channel-foot"), x = f.querySelector(".channel-foot-text"), b = f.querySelector(".channel-foot-btn"); return { h: Math.round(f.getBoundingClientRect().height), text: Math.round(x.getBoundingClientRect().width), w: Math.round(f.getBoundingClientRect().width), label: getComputedStyle(b.querySelector(".channel-foot-label")).display, name: b.getAttribute("aria-label") }; })()`);
+  console.log("bottom bar:", JSON.stringify(foot));
+  if (!(foot.h <= 72 && foot.text >= foot.w * 0.6 && foot.label === "none" && foot.name)) throw new Error(`the channel's bottom bar takes too much room: ${JSON.stringify(foot)}`);
   console.log("CHANNEL DIR UI OK");
   await Promise.all([owner.close(), stranger.close()]);
   Deno.exit(0);

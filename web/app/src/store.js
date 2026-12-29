@@ -47,7 +47,9 @@ export async function openStore(profile = "default") {
       const t = db.transaction("kv", mode);
       const r = fn(t.objectStore("kv"));
       t.oncomplete = () => resolve(r?.result);
-      t.onerror = () => reject(t.error);
+      // The request's own error: the transaction's is still empty when the error reaches it ("null" was shown).
+      t.onerror = (e) => reject(e.target?.error || t.error || new Error(`storage ${mode} failed`));
+      t.onabort = () => reject(t.error || new Error(`storage ${mode} aborted`));
     });
   const raw = {
     get: (k) => tx("readonly", (s) => s.get(k)),

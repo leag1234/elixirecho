@@ -35,6 +35,8 @@ export default {
   "common.sizeKB": "{n} Ko",
   "common.loading": "Chargement…",
   "common.startError": "Impossible de démarrer",
+  "common.startKeep": "Ne désinstallez pas Echo et n'effacez pas ses données : vos conversations sont gardées sur cet appareil. Si cela recommence, envoyez-nous le message ci-dessus.",
+  "common.retry": "Réessayer",
   "common.renderError": "Affichage impossible : {error}",
   "common.backToChats": "Retour aux conversations",
   "common.offline": "Hors ligne : vos messages partiront dès le retour du réseau.",

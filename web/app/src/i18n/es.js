@@ -35,6 +35,8 @@ export default {
   "common.sizeKB": "{n} KB",
   "common.loading": "Cargando…",
   "common.startError": "No se pudo iniciar",
+  "common.startKeep": "No desinstales Echo ni borres sus datos: tus conversaciones se guardan en este dispositivo. Si vuelve a pasar, envíanos el mensaje de arriba.",
+  "common.retry": "Reintentar",
   "common.renderError": "No se pudo mostrar esta pantalla: {error}",
   "common.backToChats": "Volver a los chats",
   "common.offline": "Sin conexión: tus mensajes se enviarán en cuanto vuelvas a estar en línea.",

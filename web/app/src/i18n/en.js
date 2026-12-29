@@ -43,6 +43,8 @@ export default {
   "common.sizeKB": "{n} KB",
   "common.loading": "Loading…",
   "common.startError": "Couldn't start",
+  "common.startKeep": "Don't uninstall Echo or clear its data: your conversations are kept on this device. If this happens again, send us the message above.",
+  "common.retry": "Try again",
   "common.renderError": "Couldn't display this screen: {error}",
   "common.backToChats": "Back to chats",
   "common.offline": "Offline: your messages will go out as soon as you're back online.",
