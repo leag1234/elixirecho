@@ -50,6 +50,7 @@ export class Relay {
     this.backoff = 1000;
     this.lastError = "";
     this.catching = new Map(); // subscription -> when it was asked, until the relay has sent all it stored (EOSE)
+    this.catchStats = new Map(); // subscription -> what its stored events cost (logged at EOSE: see where time goes)
     this.lastEvent = 0;
   }
 
@@ -74,6 +75,7 @@ export class Relay {
     this.connectTimer = setTimeout(() => this.giveUp(ws, "connect timeout"), this.pool.connectTimeoutMs ?? 12000);
     ws.onopen = () => {
       clearTimeout(this.connectTimer);
+      console.info(`[relay] ${this.host()} open in ${Date.now() - this.connectingSince} ms`);
       this.state = "open";
       this.backoff = 1000;
       this.pool.status();
@@ -87,10 +89,12 @@ export class Relay {
     ws.onclose = () => {
       clearTimeout(this.connectTimer);
       this.ws = null;
-      this.catching.clear();
+      this.catching.clear(); this.catchStats.clear();
       if (this.state !== "closed") this.retry();
     };
   }
+
+  host() { return this.url.replace(/^wss?:\/\//, ""); }
 
   // A socket that looks open may be dead: in the background the system cut the network and nothing said
   // so (on Android, messages then waited until something was sent, a read receipt when a chat was opened).
@@ -100,6 +104,7 @@ export class Relay {
     if (this.probeTimer || this.state !== "open" || this.ws?.readyState !== 1) return;
     const ws = this.ws;
     this.probeId = `probe-${Math.random().toString(36).slice(2, 10)}`;
+    this.probeAt = Date.now();
     this.probeTimer = setTimeout(() => {
       this.probeTimer = null;
       this.probeId = null;
@@ -107,8 +112,9 @@ export class Relay {
       ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null;
       try { ws.close(); } catch {}
       this.ws = null;
-      this.catching.clear();
+      this.catching.clear(); this.catchStats.clear();
       this.lastError = "no answer after waking";
+      console.info(`[relay] ${this.host()} silent after waking: reconnecting`);
       clearTimeout(this.retryTimer);
       this.backoff = 1000;
       this.state = "idle";
@@ -140,7 +146,7 @@ export class Relay {
   wake() {
     if (this.state === "closed") return;
     if (this.state === "open" && this.ws?.readyState === 1) return this.probe();
-    if (this.state === "open") { try { this.ws.onclose = null; this.ws.close(); } catch {} this.ws = null; this.state = "idle"; this.catching.clear(); }
+    if (this.state === "open") { try { this.ws.onclose = null; this.ws.close(); } catch {} this.ws = null; this.state = "idle"; this.catching.clear(); this.catchStats.clear(); }
     if (this.state === "connecting" && Date.now() - this.connectingSince > 4000) this.giveUp(this.ws, "restarted"); // begun before
     if (this.state !== "idle") return; // connecting (just now)
     clearTimeout(this.retryTimer);
@@ -150,7 +156,7 @@ export class Relay {
 
   send(msg) {
     if (this.state === "open" && this.ws?.readyState === 1) {
-      if (msg[0] === "REQ") this.catching.set(msg[1], Date.now()); // until its EOSE: what comes may be stored events
+      if (msg[0] === "REQ") { this.catching.set(msg[1], Date.now()); this.catchStats.set(msg[1], { at: Date.now(), fresh: 0, known: 0 }); } // until its EOSE: what comes may be stored events
       if (msg[0] === "CLOSE") this.catching.delete(msg[1]);
       this.ws.send(JSON.stringify(msg));
     }
@@ -164,7 +170,7 @@ export class Relay {
     try { msg = JSON.parse(data); } catch { return; }
     const [type] = msg;
     // Anything from the relay: the socket is alive. The probe's own answer stops there.
-    if (this.probeTimer) { clearTimeout(this.probeTimer); this.probeTimer = null; }
+    if (this.probeTimer) { clearTimeout(this.probeTimer); this.probeTimer = null; console.info(`[relay] ${this.host()} alive after waking (${Date.now() - this.probeAt} ms)`); }
     if (this.probeId && msg[1] === this.probeId) {
       if (type === "EOSE" || type === "CLOSED") {
         if (type === "EOSE") try { this.ws?.send(JSON.stringify(["CLOSE", this.probeId])); } catch {}
@@ -175,18 +181,25 @@ export class Relay {
     if (type === "EVENT") {
       this.lastEvent = Date.now();
       const evt = msg[2];
+      const st = this.catchStats.get(msg[1]);
+      // Already received (from another relay, or before a reconnection): dropped before its signature is checked
+      // again, the costly part on a phone when a relay sends a conversation's whole history back.
+      if (typeof evt?.id === "string" && this.pool.seen.has(evt.id)) { if (st) st.known++; return; }
+      if (st) st.fresh++;
       if (evt && verifyEvent(evt)) this.pool.deliver(evt, this.url, msg[1]);
     } else if (type === "OK") {
       const done = this.pendingOk.get(msg[1]);
       if (done) { this.pendingOk.delete(msg[1]); done({ relay: this.url, ok: msg[2], message: msg[3] || "" }); }
     } else if (type === "EOSE") {
       this.catching.delete(msg[1]);
+      const st = this.catchStats.get(msg[1]);
+      if (st) { this.catchStats.delete(msg[1]); console.info(`[relay] ${this.host()} ${msg[1]}: ${st.fresh} new, ${st.known} known, ${Date.now() - st.at} ms`); }
       this.pool.onEose?.(msg[1], this.url);
     } else if (type === "AUTH") {
       // NIP-42: answer with a throw-away key; we never read events addressed to a key.
       this.send(["AUTH", signEvent({ kind: 22242, tags: [["relay", this.url], ["challenge", msg[1]]] })]);
     } else if (type === "CLOSED" || type === "NOTICE") {
-      if (type === "CLOSED") this.catching.delete(msg[1]);
+      if (type === "CLOSED") { this.catching.delete(msg[1]); this.catchStats.delete(msg[1]); }
       this.lastError = `${type}: ${msg[msg.length - 1]}`;
       this.pool.status();
     }
@@ -234,7 +247,7 @@ export class Pool {
       if (r.state === "closed" || r.url.startsWith("mesh:")) continue;
       clearTimeout(r.connectTimer);
       if (r.ws) { r.ws.onopen = r.ws.onmessage = r.ws.onerror = r.ws.onclose = null; try { r.ws.close(); } catch {} r.ws = null; }
-      r.catching.clear();
+      r.catching.clear(); r.catchStats.clear();
       r.lastError = "offline";
       r.retry();
     }

@@ -42,6 +42,7 @@ for l in en fr de nl es it zh; do step "i18n-$l" "0 problem" deno run --allow-re
 step "contact cards (vCard)" "VCARD OK" deno run web/app/dev/test-vcard.js
 step "relays: each subscription once" "REQ ONCE OK" deno run --config bots/deno.json web/app/dev/test-req-once.js
 step "relays: dead socket found on waking" "WAKE PROBE OK" deno run --config bots/deno.json web/app/dev/test-wake-probe.js
+step "relays: known events not checked again" "CATCHUP COST OK" deno run --config bots/deno.json web/app/dev/test-catchup-cost.js
 step "Web Push encryption (RFC 8291)" "WEBPUSH OK" deno run web/app/dev/test-webpush.js
 step "contrast (4 themes)" "ALL CONTRAST CHECKS PASS" python3 tools/tokens.py
 step "sending (slow relay)" "SEND OK" $DENO_NET web/app/dev/test-send.js

@@ -826,6 +826,7 @@ export class Client {
   // Back to the front, or the network is back: reconnect to the relays now (not after the retry delay).
   wake() {
     if (this.isMoved()) return;
+    console.info("[sync] back to the front, or the network is back");
     this.pool?.wake?.();
     setTimeout(() => this.resendKept().catch(() => {}), 3000); // once the relays are back
   }
@@ -2418,6 +2419,7 @@ export class Client {
     clearInterval(this.backlogTimer);
     this.backlogTimer = null;
     const list = this.backlog.sort((a, b) => a.created_at - b.created_at);
+    console.info(`[sync] ${list.length} stored event(s) taken in order after ${age} ms${busy ? " (a relay still sending: 15 s cap)" : ""}`);
     this.backlog = [];
     for (const evt of list) this.enqueue(() => this.onEvent(evt));
   }
