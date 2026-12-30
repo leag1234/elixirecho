@@ -1710,6 +1710,11 @@ function renderJoin() {
           client.store.persist();
         }
         const reply = document.getElementById("reply")?.value.trim();
+        // The first message carries the sender's key: with it, the conversation opens at once. Answered
+        // before it came (the app just opened, the relays still connecting), the conversation would wait
+        // until the sender opens Echo: give it a few seconds to arrive.
+        const p = peeks.get(inv.s)?.entry;
+        for (const t0 = Date.now(); p && !p.hello && !isBot && Date.now() - t0 < 8000;) await new Promise((r) => setTimeout(r, 200));
         const joined = await client.acceptInvite(inv, { reply: reply || undefined });
         if (joined === undefined) return;
         render();
@@ -3957,7 +3962,15 @@ function render() {
   if (scan && view.name !== "scan") stopScan(); // leaving the scanner turns the camera off
   const channelInvite = channelHash();
   if (channelInvite && view.name !== "channelJoin") view = { name: "channelJoin", link: channelInvite };
-  const pending = takeInviteFromUrl();
+  let pending = takeInviteFromUrl();
+  // An invitation already answered here: shown once, as the waiting screen (or the conversation), then
+  // forgotten. Kept, it would bring that screen back on every redraw and back could never leave it.
+  const answered = pending && client?.joins?.find((j) => b64u.enc(j.secret) === pending.s);
+  if (answered) {
+    forgetUrlInvite();
+    pending = null;
+    if (!(view.name === "chat" && view.id === answered.convId)) view = { name: "join", joinId: answered.id };
+  }
   // In the app: what the browser handed over is all here. Go on to the next step once, from the waiting
   // screen or from the list (Android may have reloaded the app in the background meanwhile).
   const moved = inApp && client?.me && ["home", "handoff"].includes(view.name) ? client.links.find((l) => l.role === "new" && l.handoffDone && !l.handoffSeen) : null;
