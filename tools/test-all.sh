@@ -58,6 +58,7 @@ step "bots" "BOTS OK" bash -c "cd bots && deno run --allow-net --allow-read --al
 step "notifications (Mozilla push)" "PUSH OK" $DENO_NET web/app/dev/test-push.js
 step "post-quantum" "PQ OK" $DENO_NET web/app/dev/test-pq.js
 step "linked device: code, contacts" "LINK BOOK OK" $DENO_NET web/app/dev/test-link-book.js
+step "linked device: pins and archives" "LINK LIST OK" $DENO_NET web/app/dev/test-link-list.js
 step "protocol attacks (review 2026-12)" "ATTACKS OK" $DENO_NET web/app/dev/test-attacks.js
 step "lost commit, member left behind" "REJOIN OK" $DENO_NET web/app/dev/test-rejoin.js
 step "private conversation with a group member" "DM INVITE OK" $DENO_NET web/app/dev/test-dm-invite.js

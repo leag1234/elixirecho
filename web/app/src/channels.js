@@ -776,7 +776,7 @@ export const channelMethods = {
       reactionKey: c.reactionKey ? { signKey: keyB64(c.reactionKey.signKey), publicKey: keyB64(c.reactionKey.publicKey) } : undefined,
       ...(c.public ? { public: true } : {}), ...(c.listingKey ? { listingKey: c.listingKey } : {}),
       ...(c.listingEventId ? { listingEventId: c.listingEventId } : {}), ...(c.listingAt ? { listingAt: c.listingAt } : {}),
-      ...(c.linkTime ? { linkTime: c.linkTime } : {}), ...(c.infoAt ? { infoAt: c.infoAt } : {}), ...(c.pending && Object.keys(c.pending).length ? { pending: c.pending } : {}), ...(c.closed ? { closed: true } : {}), ...(c.left ? { left: true } : {}), ...(c.muted ? { muted: c.muted } : {}), ...(c.pinned ? { pinned: c.pinned } : {}),
+      ...(c.linkTime ? { linkTime: c.linkTime } : {}), ...(c.infoAt ? { infoAt: c.infoAt } : {}), ...(c.pending && Object.keys(c.pending).length ? { pending: c.pending } : {}), ...(c.closed ? { closed: true } : {}), ...(c.left ? { left: true } : {}), ...(c.muted ? { muted: c.muted } : {}), ...(c.pinned ? { pinned: c.pinned } : {}), ...(c.archived ? { archived: true } : {}), ...(c.listAt ? { listAt: c.listAt } : {}),
       ...(c.seenSent?.length ? { seenSent: c.seenSent } : {}), ...(c.hereAt ? { hereAt: c.hereAt } : {}), ...(c.audience && Object.keys(c.audience).length ? { audience: c.audience } : {}), ...(c.about ? { about: c.about } : {}), ...(c.pic ? { pic: c.pic } : {}),
     };
   },
@@ -809,6 +809,8 @@ export const channelMethods = {
         ...(e.public ? { public: true } : {}), ...(e.listingKey?.sk && e.listingKey?.pubkey ? { listingKey: e.listingKey } : {}),
         ...(typeof e.listingEventId === "string" ? { listingEventId: e.listingEventId } : {}), ...(Number.isFinite(e.listingAt) ? { listingAt: Number(e.listingAt) } : {}),
         ...(e.linkTime ? { linkTime: Number(e.linkTime) || Date.now() } : {}), ...(e.closed ? { closed: true } : {}), ...(e.muted ? { muted: e.muted } : {}), viaLink: link.id,
+        // Pinned or archived on the other device: the same here (see listState in proto.js).
+        ...(Number(e.pinned) > 0 && !e.archived ? { pinned: Number(e.pinned) } : {}), ...(e.archived ? { archived: true } : {}), ...(Number(e.listAt) > 0 ? { listAt: Number(e.listAt) } : {}),
         ...(cleanAbout(e.about) ? { about: cleanAbout(e.about) } : {}), ...(cleanChannelPic(e.pic) ? { pic: cleanChannelPic(e.pic) } : {}),
       }));
     }

@@ -659,6 +659,14 @@ function adminLeafIn(state, body, keyHex) {
   return leaf && hex(leaf.signaturePublicKey) === keyHex ? a : null;
 }
 // Hand-over certificates: { k: the new admin's key (hex), s: signed by the previous admin }.
+// A conversation the same on all of this person's devices: its tag (chats, groups) or its id (channels).
+const listKey = (c) => (c.kind === "channel" ? (/^[0-9a-f]{32}$/.test(c.id) ? `c:${c.id}` : null) : /^[0-9a-f]{32}$/.test(c.tag || "") ? `t:${c.tag}` : null);
+// Pinned and archived as another device of this person says ({ p: when pinned or 0, a: archived, at }).
+const applyListState = (conv, x) => {
+  conv.listAt = Number(x.at);
+  if (Number(x.p) > 0 && !x.a) conv.pinned = Number(x.p); else delete conv.pinned;
+  if (x.a) conv.archived = true; else delete conv.archived;
+};
 const cleanCerts = (v) => (Array.isArray(v) ? v.filter((x) => typeof x?.k === "string" && /^([0-9a-f]{64}|[0-9a-f]{3904})$/.test(x.k) && typeof x.s === "string" && x.s.length < 8000).slice(-20).map((x) => ({ k: x.k, s: x.s })) : []);
 function setReaction(msg, who, e) {
   const r = { ...(msg.reactions || {}) };
@@ -1448,6 +1456,7 @@ export class Client {
         posts: conv.posts?.length ? conv.posts.map(({ src, reports, reported, status, ...p }) => p) : undefined,
         // Where to wake the others: without it, a message written on the new device woke nobody.
         pushTargets: conv.pushTargets && Object.keys(conv.pushTargets).length ? conv.pushTargets : undefined,
+        list: conv.listAt || conv.pinned ? { p: conv.pinned || 0, a: conv.archived ? 1 : 0, at: conv.listAt || conv.pinned } : undefined,
         kp: b64(encode(keyPackageEncoder, kp.publicPackage)), priv: b64(encode(privateKeyPackageEncoder, kp.privatePackage)),
       });
       link.shared.push(conv.id);
@@ -1510,6 +1519,7 @@ export class Client {
     if (body?.t === "share") { await this.onLinkShare(link, body); link.gotShares = (link.gotShares || 0) + 1; }
     if (body?.t === "book") await this.onLinkBook(link, body);
     if (body?.t === "channels") await this.onLinkChannels(link, body);
+    if (body?.t === "list") await this.onLinkList(body);
     if (body?.t === "unlinked") await this.onBook?.(null, link); // the other device unlinked this one: its contacts go
     if (body?.t === "joins") { await this.onLinkJoins(link, body); link.gotJoins = (link.gotJoins || 0) + (Array.isArray(body.joins) ? body.joins.length : 0); }
     if (body?.t === "handoff-done" && link.role === "new") {
@@ -1566,7 +1576,7 @@ export class Client {
         groupId: e.groupId, creator: e.creator, kind: e.kind, name: nameStr(e.name, 60), nameV: Number.isFinite(e.nameV) && e.nameV > 0 ? e.nameV : undefined, tag: e.tag, pic: e.kind === "group" ? cleanGroupPic(e.pic) : null, peerName: nameStr(e.peerName, 40), label: nameStr(e.label, 60),
         contact: null, relays: hosts(e.relays).length ? hosts(e.relays) : this.relaysNow(), net: e.net === "tor" || e.net === "clear" ? e.net : undefined, role: e.role === "creator" ? "member" : str(e.role, 10),
         verified: e.verified === true, code: str(e.code, 40), messages, posts: e.kind === "group" ? cleanArchivedPosts(e.posts) : [], kp: e.kp, priv: e.priv, at: Date.now(), certs: cleanCerts(e.certs),
-        pushTargets: cleanPushTargets(e.pushTargets),
+        pushTargets: cleanPushTargets(e.pushTargets), list: Number(e.list?.at) > 0 ? { p: Number(e.list.p) || 0, a: e.list.a ? 1 : 0, at: Number(e.list.at) } : undefined,
       });
     }
     await this.tryLinkWelcomes(link);
@@ -1608,6 +1618,7 @@ export class Client {
       if (p.pushTargets) conv.pushTargets = { ...p.pushTargets, ...(conv.pushTargets || {}) };
       conv.messages = [...p.messages, this.sysMsg("system.historyRestored", { device: link.label })];
       if (p.verified && p.code === conv.code) conv.verified = true;
+      if (p.list) applyListState(conv, p.list);
       await this.resubscribe();
       return true;
     }
@@ -1883,14 +1894,43 @@ export class Client {
     const conv = this.convs.find((c) => c.id === convId);
     if (!conv || !!conv.archived === !!on) return;
     if (on) { conv.archived = true; delete conv.pinned; } else delete conv.archived;
+    conv.listAt = Date.now();
     await this.save();
+    this.sendListState().catch((e) => console.warn("pins and archives to the other devices", e));
   }
-  // Pinned to the top of the list (on this device only), the most recently pinned first.
+  // Pinned to the top of the list, the most recently pinned first.
   async setPinned(convId, on) {
     const conv = this.convs.find((c) => c.id === convId);
     if (!conv || !!conv.pinned === !!on) return;
     if (on) { conv.pinned = Date.now(); delete conv.archived; } else delete conv.pinned;
+    conv.listAt = Date.now();
     await this.save();
+    this.sendListState().catch((e) => console.warn("pins and archives to the other devices", e));
+  }
+  // Pins and archives follow on this person's other devices, through the link's private channel: the other
+  // people of a conversation never see them. Every change made by hand is sent each time (a device that
+  // missed one catches up with the next), and for each conversation the most recent change wins.
+  listState() {
+    return this.convs.filter((c) => listKey(c) && (c.listAt || c.pinned)).slice(-1000)
+      .map((c) => ({ k: listKey(c), p: c.pinned || 0, a: c.archived ? 1 : 0, at: c.listAt || c.pinned }));
+  }
+  async sendListState(links = this.links.filter((l) => l.key && l.confirmed && !l.handoff)) {
+    const c = this.listState();
+    if (!c.length) return;
+    for (const l of links) await this.publishLink(l, { t: "list", c });
+  }
+  async onLinkList(body) {
+    if (!Array.isArray(body?.c)) return;
+    let changed = false;
+    for (const x of body.c.slice(0, 1000)) {
+      const at = Number(x?.at);
+      if (typeof x?.k !== "string" || !Number.isFinite(at) || at <= 0) continue;
+      const conv = this.convs.find((c) => listKey(c) === x.k);
+      if (!conv || at <= (conv.listAt || conv.pinned || 0)) continue;
+      applyListState(conv, x);
+      changed = true;
+    }
+    if (changed) await this.save();
   }
   // Deleted from this device: its messages and keys. A group is left first (its members are told); the
   // other person of a 1:1 keeps their messages, and what they write next no longer reaches this device.
