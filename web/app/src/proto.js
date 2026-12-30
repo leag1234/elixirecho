@@ -31,6 +31,7 @@ import { ed25519 } from "@noble/curves/ed25519.js";
 import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import { Pool, signEvent, KIND, EPH_KIND } from "./nostr.js";
 import { MeshRelay } from "./mesh.js";
+import { convStore } from "./convstore.js";
 // A relay on the internet took it (not only the Bluetooth relay of offline mode).
 // Where to wake each member, as a linked device of ours passes it on (keys: members' 16-hex keys).
 const cleanPushTargets = (t) => {
@@ -750,11 +751,15 @@ export class Client {
     this.me = (await this.store.get("me")) || null;
     this.invites = (await this.store.get("invites")) || []; // as inviter
     this.joins = (await this.store.get("joins")) || []; // as invitee, waiting for welcome
-    this.convs = (await this.store.get("convs")) || [];
+    this.convStore = convStore(this.store);
+    const kept = await this.convStore.load();
+    this.convs = kept.convs;
+    this.convsLost = kept.lost.length; // shown with the other values that could not be read (main.js)
     for (const c of this.convs) if (c.kind === "channel") this.loadStoredChannel(c);
     this.channelPeeks = new Map();
     this.channelOffers = {};
-    this.seen = new Set((await this.store.get("seen")) || []);
+    // A conversation read from its previous version: what came after it must be taken again from the relays.
+    this.seen = new Set(kept.fellBack.length ? [] : (await this.store.get("seen")) || []);
     this.links = (await this.store.get("links")) || []; // linked devices (see "linked devices" below)
     this.prefs = { notify: false, preview: false, readReceipts: true, ...((await this.store.get("prefs")) || {}) };
     this.pushTarget = (await this.store.get("pushTarget")) || null;
@@ -1687,11 +1692,10 @@ export class Client {
   }
 
   async save() {
-    await this.store.set("invites", this.invites);
-    await this.store.set("joins", this.joins);
-    await this.store.set("convs", this.convs.map((c) => c.kind === "channel" ? this.serializeChannel(c) : c));
-    await this.store.set("links", this.links);
-    await this.store.set("seen", [...this.seen].slice(-5000));
+    // One transaction: after a sudden restart, this save entirely or the previous one (convstore.js).
+    await this.convStore.save(this.convs.map((c) => c.kind === "channel" ? this.serializeChannel(c) : c), [
+      ["invites", this.invites], ["joins", this.joins], ["links", this.links], ["seen", [...this.seen].slice(-5000)],
+    ]);
     this.onChange();
   }
 

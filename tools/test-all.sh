@@ -100,6 +100,7 @@ step "posts: the screen" "POSTS UI OK\|POSTS UI SKIPPED" deno run -A --config bo
 step "information channels: the screen" "CHANNELS UI OK\|CHANNELS UI SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-channels-ui.js "http://127.0.0.1:$PORT/app/"
 step "public channel directory: the screen" "CHANNEL DIR UI OK\|CHANNEL DIR UI SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-channel-dir-ui.js "http://127.0.0.1:$PORT/app/"
 step "in-app browser: open the full link" "INAPP OK\|INAPP SKIPPED" deno run -A web/app/dev/test-inapp-open.js "http://127.0.0.1:$PORT/app/"
+step "storage: one record per conversation" "CONVSTORE OK" deno run --config bots/deno.json web/app/dev/test-convstore.js
 step "storage: lost value set aside" "STORE LOST OK" deno run -A web/app/dev/test-store-lost.js "http://127.0.0.1:$PORT/app/"
 step "payment requests (euros)" "PAY OK\|PAY SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-pay.js "http://127.0.0.1:$PORT/app/"
 step "links, forwarding, search" "FORWARD OK\|FORWARD SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-forward.js "http://127.0.0.1:$PORT/app/"

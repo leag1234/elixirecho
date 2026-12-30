@@ -12,6 +12,7 @@
 // copy left in the APK file opens nothing new.
 import { Pool, signEvent } from "./nostr.js";
 import { encryptAndUpload, downloadAndDecrypt } from "./media.js";
+import { readConvs } from "./convstore.js";
 
 export const MARK_ID = 0x45434830; // "ECH0"
 export const TRANSFER_TTL_MS = 24 * 3600e3;
@@ -110,7 +111,7 @@ export async function transferState(relays, seed, ms = 5000) {
 const INLINE_MAX = 3 * 1024 * 1024;
 export async function createTransfer(store, { next = "", web = "", upload = false } = {}) {
   const data = {};
-  for (const k of KEYS) { const v = await store.get(k); if (v !== undefined) data[k] = v; }
+  for (const k of KEYS) { const v = k === "convs" ? await readConvs(store) : await store.get(k); if (v !== undefined) data[k] = v; }
   const bytes = serialize({ v: 1, data });
   let where;
   if (bytes.length <= INLINE_MAX && !upload) { // in the APK itself: nothing to upload, nothing that can fail

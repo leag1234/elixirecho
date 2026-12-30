@@ -18,7 +18,7 @@ const b64 = (u8) => { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s 
 const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
 // JSON with byte arrays (MLS states, keys, files).
-const serialize = (v) => te.encode(JSON.stringify(v, (k, x) => (x instanceof Uint8Array ? { __u8: b64(x) } : x)));
+export const serialize = (v) => te.encode(JSON.stringify(v, (k, x) => (x instanceof Uint8Array ? { __u8: b64(x) } : x)));
 const deserialize = (u8) => JSON.parse(td.decode(u8), (k, x) => (x && typeof x === "object" && typeof x.__u8 === "string" && Object.keys(x).length === 1 ? unb64(x.__u8) : x));
 const isSealed = (v) => v && typeof v === "object" && v.oc_enc === 1 && v.iv instanceof Uint8Array && (v.ct instanceof Uint8Array || v.n > 0);
 // The browser lost the bytes of a stored value (not a wrong key: that one fails at decryption).
@@ -60,6 +60,13 @@ export async function openStore(profile = "default") {
   // value", #8). Small pieces stay inside the database's own log: after a restart, the old or the new value.
   const piecesOf = (k) => IDBKeyRange.bound(`${k}\u0000`, `${k}\u0001`, false, true);
   const isPiece = (k) => typeof k === "string" && k.includes("\u0000");
+  const putSealed = (s, k, iv, ct) => {
+    s.delete(piecesOf(k));
+    if (ct.length <= PIECE) return s.put({ oc_enc: 1, iv, ct }, k);
+    const n = Math.ceil(ct.length / PIECE);
+    for (let i = 0; i < n; i++) s.put(ct.slice(i * PIECE, (i + 1) * PIECE), `${k}\u0000${String(i).padStart(5, "0")}`);
+    return s.put({ oc_enc: 1, iv, n, len: ct.length }, k);
+  };
   const raw = {
     get: (k) => tx("readonly", (s) => s.get(k)),
     async getSealed(k) {
@@ -79,12 +86,11 @@ export async function openStore(profile = "default") {
       return { oc_enc: 1, iv: head.iv, ct };
     },
     set: (k, v) => tx("readwrite", (s) => { s.delete(piecesOf(k)); return s.put(v, k); }),
-    setSealed: (k, iv, ct) => tx("readwrite", (s) => {
-      s.delete(piecesOf(k));
-      if (ct.length <= PIECE) return s.put({ oc_enc: 1, iv, ct }, k);
-      const n = Math.ceil(ct.length / PIECE);
-      for (let i = 0; i < n; i++) s.put(ct.slice(i * PIECE, (i + 1) * PIECE), `${k}\u0000${String(i).padStart(5, "0")}`);
-      return s.put({ oc_enc: 1, iv, n, len: ct.length }, k);
+    setSealed: (k, iv, ct) => tx("readwrite", (s) => putSealed(s, k, iv, ct)),
+    // Several values written and deleted in one transaction: after a sudden restart, all or none.
+    many: (sealed, dels) => tx("readwrite", (s) => {
+      for (const k of dels) { s.delete(piecesOf(k)); s.delete(k); }
+      for (const [k, iv, ct] of sealed) putSealed(s, k, iv, ct);
     }),
     del: (k) => tx("readwrite", (s) => { s.delete(piecesOf(k)); return s.delete(k); }),
     keys: async () => (await tx("readonly", (s) => s.getAllKeys())).filter((k) => !isPiece(k)),
@@ -141,6 +147,19 @@ export async function openStore(profile = "default") {
       unreadable.delete(k);
     },
     del: (k) => { unreadable.delete(k); return raw.del(k); },
+    // items: [[key, value], …], dels: [key, …], in one transaction.
+    async setMany(items, dels = []) {
+      if (!dataKey) throw keyedError("Storage locked", "error.locked");
+      const sealed = [];
+      for (const [k, v] of items) {
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        sealed.push([k, iv, new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: te.encode(k) }, dataKey, serialize(v)))]);
+      }
+      await raw.many(sealed, dels);
+      for (const [k] of items) unreadable.delete(k);
+      for (const k of dels) unreadable.delete(k);
+    },
+    keys: () => raw.keys(),
 
     async unlock(passcode) {
       const key = await passKey(passcode, ring.salt);
