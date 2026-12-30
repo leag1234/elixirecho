@@ -37,6 +37,8 @@ export default {
   "common.startError": "No se pudo iniciar",
   "common.startKeep": "No desinstales Echo ni borres sus datos: tus conversaciones se guardan en este dispositivo. Si vuelve a pasar, envíanos el mensaje de arriba.",
   "common.retry": "Reintentar",
+  "store.lostTitle": "Se perdió una parte de los datos",
+  "store.lost": "Tras un reinicio repentino, este dispositivo no pudo volver a leer una parte de lo que Echo había guardado. El resto está aquí. Si falta una conversación, pide que te inviten de nuevo.",
   "common.renderError": "No se pudo mostrar esta pantalla: {error}",
   "common.backToChats": "Volver a los chats",
   "common.offline": "Sin conexión: tus mensajes se enviarán en cuanto vuelvas a estar en línea.",

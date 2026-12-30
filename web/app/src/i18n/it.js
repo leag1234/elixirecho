@@ -37,6 +37,8 @@ export default {
   "common.startError": "Impossibile avviare",
   "common.startKeep": "Non disinstallare Echo e non cancellarne i dati: le tue conversazioni restano su questo dispositivo. Se succede di nuovo, inviaci il messaggio qui sopra.",
   "common.retry": "Riprova",
+  "store.lostTitle": "Una parte dei dati è andata persa",
+  "store.lost": "Dopo un riavvio improvviso, questo dispositivo non è riuscito a rileggere una parte di ciò che Echo aveva salvato. Il resto c'è. Se manca una conversazione, chiedi di essere invitato di nuovo.",
   "common.renderError": "Impossibile mostrare questa schermata: {error}",
   "common.backToChats": "Torna alle chat",
   "common.offline": "Offline: i tuoi messaggi partiranno appena torni online.",

@@ -37,6 +37,8 @@ export default {
   "common.startError": "Starten mislukt",
   "common.startKeep": "Verwijder Echo niet en wis de gegevens niet: je gesprekken blijven op dit apparaat. Gebeurt dit opnieuw, stuur ons dan de melding hierboven.",
   "common.retry": "Opnieuw proberen",
+  "store.lostTitle": "Een deel van de gegevens is verloren",
+  "store.lost": "Na een plotselinge herstart kon dit apparaat een deel van wat Echo had opgeslagen niet meer lezen. De rest is er nog. Ontbreekt er een gesprek, vraag dan om opnieuw uitgenodigd te worden.",
   "common.renderError": "Dit scherm kan niet worden weergegeven: {error}",
   "common.backToChats": "Terug naar chats",
   "common.offline": "Offline: je berichten worden verstuurd zodra je weer online bent.",

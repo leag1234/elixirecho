@@ -12,6 +12,7 @@ const te = new TextEncoder();
 const td = new TextDecoder();
 const KEYRING = "oc-keyring";
 const ITERATIONS = 600000;
+const PIECE = 32 * 1024; // well under the size browsers move out of the database (see openStore)
 
 const b64 = (u8) => { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); };
 const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
@@ -19,7 +20,9 @@ const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 // JSON with byte arrays (MLS states, keys, files).
 const serialize = (v) => te.encode(JSON.stringify(v, (k, x) => (x instanceof Uint8Array ? { __u8: b64(x) } : x)));
 const deserialize = (u8) => JSON.parse(td.decode(u8), (k, x) => (x && typeof x === "object" && typeof x.__u8 === "string" && Object.keys(x).length === 1 ? unb64(x.__u8) : x));
-const isSealed = (v) => v && typeof v === "object" && v.oc_enc === 1 && v.iv instanceof Uint8Array && v.ct instanceof Uint8Array;
+const isSealed = (v) => v && typeof v === "object" && v.oc_enc === 1 && v.iv instanceof Uint8Array && (v.ct instanceof Uint8Array || v.n > 0);
+// The browser lost the bytes of a stored value (not a wrong key: that one fails at decryption).
+const lostRead = (e) => e?.name === "UnknownError" || e?.name === "NotReadableError" || /large IndexedDB value|incomplete/.test(e?.message || "");
 
 async function passKey(passcode, salt) {
   const base = await crypto.subtle.importKey("raw", te.encode(passcode), "PBKDF2", false, ["deriveKey"]);
@@ -51,12 +54,43 @@ export async function openStore(profile = "default") {
       t.onerror = (e) => reject(e.target?.error || t.error || new Error(`storage ${mode} failed`));
       t.onabort = () => reject(t.error || new Error(`storage ${mode} aborted`));
     });
+  // A long value is kept in pieces under "key\u0000NNNNN", written with its head in one transaction.
+  // Browsers keep a large value (Chrome: over 64 KiB) in a file beside the database: after a sudden
+  // restart the database can point to a file that was never written ("Failed to read large IndexedDB
+  // value", #8). Small pieces stay inside the database's own log: after a restart, the old or the new value.
+  const piecesOf = (k) => IDBKeyRange.bound(`${k}\u0000`, `${k}\u0001`, false, true);
+  const isPiece = (k) => typeof k === "string" && k.includes("\u0000");
   const raw = {
     get: (k) => tx("readonly", (s) => s.get(k)),
-    set: (k, v) => tx("readwrite", (s) => s.put(v, k)),
-    del: (k) => tx("readwrite", (s) => s.delete(k)),
-    keys: () => tx("readonly", (s) => s.getAllKeys()),
+    async getSealed(k) {
+      let head, pieces;
+      await tx("readonly", (s) => {
+        const a = s.get(k);
+        a.onsuccess = () => {
+          head = a.result;
+          if (head?.n) { const b = s.getAll(piecesOf(k)); b.onsuccess = () => { pieces = b.result; }; }
+        };
+      });
+      if (!head?.n) return head;
+      if (pieces?.length !== head.n) throw new Error(`storage: ${k} incomplete`);
+      const ct = new Uint8Array(head.len);
+      let at = 0;
+      for (const p of pieces) { ct.set(p, at); at += p.length; }
+      return { oc_enc: 1, iv: head.iv, ct };
+    },
+    set: (k, v) => tx("readwrite", (s) => { s.delete(piecesOf(k)); return s.put(v, k); }),
+    setSealed: (k, iv, ct) => tx("readwrite", (s) => {
+      s.delete(piecesOf(k));
+      if (ct.length <= PIECE) return s.put({ oc_enc: 1, iv, ct }, k);
+      const n = Math.ceil(ct.length / PIECE);
+      for (let i = 0; i < n; i++) s.put(ct.slice(i * PIECE, (i + 1) * PIECE), `${k}\u0000${String(i).padStart(5, "0")}`);
+      return s.put({ oc_enc: 1, iv, n, len: ct.length }, k);
+    }),
+    del: (k) => tx("readwrite", (s) => { s.delete(piecesOf(k)); return s.delete(k); }),
+    keys: async () => (await tx("readonly", (s) => s.getAllKeys())).filter((k) => !isPiece(k)),
   };
+  // Values the browser could not read back (see above): set aside so that the rest still opens.
+  const unreadable = new Set();
 
   let dataKey = null; // CryptoKey, only in memory
   let dataRaw = null; // raw bytes of the data key, kept to re-wrap it when the mode changes
@@ -70,8 +104,9 @@ export async function openStore(profile = "default") {
   async function migratePlaintext() {
     for (const k of await raw.keys()) {
       if (k === KEYRING) continue;
-      const v = await raw.get(k);
-      if (!isSealed(v)) await store.set(k, v); // data written by the previous, unencrypted version
+      let v;
+      try { v = await raw.get(k); } catch (e) { if (lostRead(e)) continue; throw e; }
+      if (v !== undefined && !isSealed(v)) await store.set(k, v); // data written by the previous, unencrypted version
     }
   }
 
@@ -79,8 +114,20 @@ export async function openStore(profile = "default") {
     get locked() { return !dataKey; },
     get mode() { return ring?.mode || "device"; },
 
+    get unreadable() { return [...unreadable]; },
+
     async get(k) {
-      const v = await raw.get(k);
+      let v;
+      for (let tries = 0; ; tries++) {
+        try { v = await raw.getSealed(k); break; } catch (e) {
+          if (!lostRead(e)) throw e;
+          if (tries < 2) { await new Promise((r) => setTimeout(r, 300)); continue; }
+          // Gone for good: the next save writes this key again. Without this, Echo could not start at all.
+          console.warn(`[store] ${k} could not be read, set aside:`, e?.message || e);
+          unreadable.add(k);
+          return undefined;
+        }
+      }
       if (v === undefined || !isSealed(v)) return v;
       if (!dataKey) throw keyedError("Storage locked", "error.locked");
       const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: v.iv, additionalData: te.encode(k) }, dataKey, v.ct);
@@ -90,9 +137,10 @@ export async function openStore(profile = "default") {
       if (!dataKey) throw keyedError("Storage locked", "error.locked");
       const iv = crypto.getRandomValues(new Uint8Array(12));
       const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: te.encode(k) }, dataKey, serialize(v)));
-      return raw.set(k, { oc_enc: 1, iv, ct });
+      await raw.setSealed(k, iv, ct);
+      unreadable.delete(k);
     },
-    del: (k) => raw.del(k),
+    del: (k) => { unreadable.delete(k); return raw.del(k); },
 
     async unlock(passcode) {
       const key = await passKey(passcode, ring.salt);

@@ -1911,6 +1911,7 @@ function renderHome({ archived = false } = {}) {
       empty ? null : h("button", { class: "icon-btn", "aria-label": t("search.title"), title: t("search.title"), onclick: () => { ui.searchQ = ""; go({ name: "search" }); } }, icon("search")),
       canScan() ? h("button", { class: "icon-btn", "aria-label": t("scan.title"), title: t("scan.title"), onclick: () => go({ name: "scan" }) }, icon("qr-code")) : null),
     updateBanner(),
+    lostBanner(),
     !empty && notifSuggestion(),
     empty
       ? h("section", { class: "empty-state" },
@@ -4551,6 +4552,15 @@ function versionCard() {
     u.info.latest
       ? h("button", { class: "primary", disabled: u.state === "busy", onclick: installUpdate }, u.state === "busy" ? t("update.downloading") : t("update.install"))
       : h("button", { onclick: async (e) => { e.target.disabled = true; e.target.textContent = t("update.checking"); update = { info: signedInfo(await window.EchoUpdate.check()), state: "idle", checked: true }; render(); } }, t("update.check")));
+}
+// Some saved values could not be read back (store.js, #8): said once, so that a missing conversation is explained.
+let lostSeen = false;
+function lostBanner() {
+  if (lostSeen || !client?.store?.unreadable?.length) return null;
+  return h("section", { class: "tip", role: "status" },
+    h("span", { class: "tip-icon" }, icon("triangle-alert")),
+    h("span", { class: "tip-text" }, h("span", { class: "t-title-s" }, t("store.lostTitle")), h("span", { class: "t-body-s" }, t("store.lost"))),
+    h("div", { class: "actions" }, h("button", { onclick: () => { lostSeen = true; render(); } }, t("common.ok"))));
 }
 function updateBanner() {
   const u = updateInfo();

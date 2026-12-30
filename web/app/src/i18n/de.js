@@ -37,6 +37,8 @@ export default {
   "common.startError": "Start fehlgeschlagen",
   "common.startKeep": "Deinstalliere Echo nicht und lösche seine Daten nicht: Deine Unterhaltungen bleiben auf diesem Gerät. Wenn das wieder passiert, schick uns die Meldung oben.",
   "common.retry": "Erneut versuchen",
+  "store.lostTitle": "Ein Teil der Daten ging verloren",
+  "store.lost": "Nach einem plötzlichen Neustart konnte dieses Gerät einen Teil dessen, was Echo gespeichert hatte, nicht wieder lesen. Der Rest ist da. Fehlt eine Unterhaltung, lass dich erneut einladen.",
   "common.renderError": "Diese Ansicht kann nicht angezeigt werden: {error}",
   "common.backToChats": "Zurück zu den Chats",
   "common.offline": "Offline: Deine Nachrichten werden gesendet, sobald du wieder online bist.",

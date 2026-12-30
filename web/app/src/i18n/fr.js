@@ -37,6 +37,8 @@ export default {
   "common.startError": "Impossible de démarrer",
   "common.startKeep": "Ne désinstallez pas Echo et n'effacez pas ses données : vos conversations sont gardées sur cet appareil. Si cela recommence, envoyez-nous le message ci-dessus.",
   "common.retry": "Réessayer",
+  "store.lostTitle": "Une partie des données a été perdue",
+  "store.lost": "Après un redémarrage brutal, cet appareil n'a pas pu relire une partie de ce qu'Echo avait enregistré. Le reste est là. S'il manque une conversation, demandez à être invité à nouveau.",
   "common.renderError": "Affichage impossible : {error}",
   "common.backToChats": "Retour aux conversations",
   "common.offline": "Hors ligne : vos messages partiront dès le retour du réseau.",

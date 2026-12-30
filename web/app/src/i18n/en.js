@@ -45,6 +45,8 @@ export default {
   "common.startError": "Couldn't start",
   "common.startKeep": "Don't uninstall Echo or clear its data: your conversations are kept on this device. If this happens again, send us the message above.",
   "common.retry": "Try again",
+  "store.lostTitle": "Part of the saved data was lost",
+  "store.lost": "After a sudden restart, this device could not read back part of what Echo had saved. The rest is here. If a conversation is missing, ask to be invited again.",
   "common.renderError": "Couldn't display this screen: {error}",
   "common.backToChats": "Back to chats",
   "common.offline": "Offline: your messages will go out as soon as you're back online.",
