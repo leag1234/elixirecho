@@ -188,6 +188,11 @@ severe, all fixed except the `sw.js` root of trust (see §4):
 
 This is **not** a professional audit.
 
+**Fixed on December 31, 2026**: in a 1:1, the person whose app manages the conversation could, with a
+modified app, add a third person, who then read what followed (it showed: "joined the group", and the
+safety code changed). Every change of a 1:1 that brings someone new is now refused, and said in the
+conversation; new devices of the two people still come in (`web/app/dev/test-two-people.js`).
+
 ### 3.2b Second review (December 10, 2026)
 
 Two separate agents read the protocol (`proto.js`, `nostr.js`, `media.js`, `sw.js`, `boot.js`) and the

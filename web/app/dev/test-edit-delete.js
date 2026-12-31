@@ -103,9 +103,10 @@ try {
   check(true, "Alice's edit reaches Bob");
 
   // 3. Someone who did not write a message cannot change it: Alice forges an edit and a deletion of Bob's.
+  // In her queue, as the app always does: beside it, a receipt coming in at that moment set her keys back.
   const bobs = atAlice("Salut");
-  await alice._sendControl(conv(), { t: "edit", to: alice.refOf(conv(), bobs), text: "piraté", buttons: [] });
-  await alice._sendControl(conv(), { t: "del", to: alice.refOf(conv(), bobs) });
+  await alice.enqueue(() => alice._sendControl(conv(), { t: "edit", to: alice.refOf(conv(), bobs), text: "piraté", buttons: [] }));
+  await alice.enqueue(() => alice._sendControl(conv(), { t: "del", to: alice.refOf(conv(), bobs) }));
   await alice.send(conv().id, "après");
   await wait(`!!${bubbleOf("après")}`, "the next message", 60000);
   check(await ev(`!!${bubbleOf("Salut")} && !${bubbleOf("piraté")}`), "a forged edit or deletion changes nothing");

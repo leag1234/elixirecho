@@ -576,6 +576,7 @@ export default {
   "system.deviceRemovedMe": "Vous avez retiré un appareil : {device}.",
   "system.deviceRemoved": "{name} a retiré un appareil : {device}.",
   "system.membersJoined": { one: "{names} a rejoint le groupe.", other: "{names} ont rejoint le groupe." },
+  "system.thirdRefused": "{name} a essayé d'ajouter une autre personne à cette conversation privée. Echo a refusé. Certains messages peuvent ne pas arriver tant que cette personne n'est pas retirée.",
   "system.membersLeft": { one: "{names} ne fait plus partie du groupe.", other: "{names} ne font plus partie du groupe." },
 
   "default.device": "appareil",

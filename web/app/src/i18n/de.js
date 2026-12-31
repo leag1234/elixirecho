@@ -576,6 +576,7 @@ export default {
   "system.deviceRemovedMe": "Du hast ein Gerät entfernt: {device}.",
   "system.deviceRemoved": "{name} hat ein Gerät entfernt: {device}.",
   "system.membersJoined": { one: "{names} ist der Gruppe beigetreten.", other: "{names} sind der Gruppe beigetreten." }, // {names}: comma-separated list, {n} people
+  "system.thirdRefused": "{name} hat versucht, eine weitere Person zu diesem privaten Chat hinzuzufügen. Echo hat das abgelehnt. Manche Nachrichten kommen eventuell nicht an, bis diese Person entfernt ist.",
   "system.membersLeft": { one: "{names} ist nicht mehr in der Gruppe.", other: "{names} sind nicht mehr in der Gruppe." },
 
   // Fallback names when a peer sent none.

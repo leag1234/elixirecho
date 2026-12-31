@@ -575,6 +575,7 @@ export default {
   "system.deviceRemovedMe": "你移除了一台设备：{device}。",
   "system.deviceRemoved": "{name} 移除了一台设备：{device}。",
   "system.membersJoined": { other: "{names} 已加入群组。" }, // {names}: comma-separated list, {n} people
+  "system.thirdRefused": "{name} 试图将其他人加入此私密对话，Echo 已拒绝。在移除该人之前，部分消息可能无法送达。",
   "system.membersLeft": { other: "{names} 已不在群组中。" },
 
   // Fallback names when a peer sent none.

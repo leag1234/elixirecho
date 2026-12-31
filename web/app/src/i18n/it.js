@@ -576,6 +576,7 @@ export default {
   "system.deviceRemovedMe": "Hai rimosso un dispositivo: {device}.",
   "system.deviceRemoved": "{name} ha rimosso un dispositivo: {device}.",
   "system.membersJoined": { one: "{names} ora fa parte del gruppo.", other: "{names} ora fanno parte del gruppo." },
+  "system.thirdRefused": "{name} ha provato ad aggiungere un'altra persona a questa conversazione privata. Echo ha rifiutato. Alcuni messaggi potrebbero non arrivare finché quella persona non viene rimossa.",
   "system.membersLeft": { one: "{names} non fa più parte del gruppo.", other: "{names} non fanno più parte del gruppo." },
 
   // Fallback names when a peer sent none.

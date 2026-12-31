@@ -576,6 +576,7 @@ export default {
   "system.deviceRemovedMe": "Je hebt een apparaat verwijderd: {device}.",
   "system.deviceRemoved": "{name} heeft een apparaat verwijderd: {device}.",
   "system.membersJoined": { one: "{names} is lid geworden van de groep.", other: "{names} zijn lid geworden van de groep." },
+  "system.thirdRefused": "{name} probeerde iemand anders aan dit privégesprek toe te voegen. Echo heeft dit geweigerd. Sommige berichten komen mogelijk niet aan totdat die persoon is verwijderd.",
   "system.membersLeft": { one: "{names} zit niet meer in de groep.", other: "{names} zitten niet meer in de groep." },
 
   // Fallback names when a peer sent none.

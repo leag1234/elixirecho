@@ -584,6 +584,7 @@ export default {
   "system.deviceRemovedMe": "You removed a device: {device}.",
   "system.deviceRemoved": "{name} removed a device: {device}.",
   "system.membersJoined": { one: "{names} joined the group.", other: "{names} joined the group." }, // {names}: comma-separated list, {n} people
+  "system.thirdRefused": "{name} tried to add another person to this private conversation. Echo refused. Some messages may not arrive until that person is removed.",
   "system.membersLeft": { one: "{names} is no longer in the group.", other: "{names} are no longer in the group." },
 
   // Fallback names when a peer sent none.

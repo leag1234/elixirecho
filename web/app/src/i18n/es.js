@@ -576,6 +576,7 @@ export default {
   "system.deviceRemovedMe": "Quitaste un dispositivo: {device}.",
   "system.deviceRemoved": "{name} quitó un dispositivo: {device}.",
   "system.membersJoined": { one: "{names} se unió al grupo.", other: "{names} se unieron al grupo." }, // {names}: comma-separated list, {n} people
+  "system.thirdRefused": "{name} intentó añadir a otra persona a esta conversación privada. Echo lo rechazó. Es posible que algunos mensajes no lleguen hasta que se quite a esa persona.",
   "system.membersLeft": { one: "{names} ya no está en el grupo.", other: "{names} ya no están en el grupo." },
 
   // Fallback names when a peer sent none.

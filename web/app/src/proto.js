@@ -644,6 +644,11 @@ function memberList(state) {
   for (const m of list) m.name = dup.has(m.name) ? `${m.name} (${m.person.slice(0, 4)})` : m.name;
   return list;
 }
+// The people of a conversation (their keys): a certified device counts as its owner.
+function peopleOf(state) {
+  const leaves = getGroupMembers(state);
+  return new Set(leaves.map((l) => personOf(state, l, leaves)));
+}
 function leafIndexOfKey(state, keyHex) {
   let found = null;
   state.ratchetTree.forEach((node, i) => { if (i % 2 === 0 && node?.nodeType === 1 && hex(node.leaf.signaturePublicKey) === keyHex) found = i / 2; });
@@ -939,6 +944,7 @@ export class Client {
       conv.requests = reqs; // nothing was committed: the requests wait for the next commit
       throw Object.assign(new Error(this.t("error.pqGroupFull")), { code: "pqGroupFull" });
     }
+    if (this.addsSomeone(conv, res.newState, before)) throw new Error("a 1:1 stays between its two people");
     res.consumed.forEach(zeroOutUint8Array);
     const evt = await this.bigEvent({ tags: [["h", conv.tag]], content: b64(encode(mlsMessageEncoder, res.commit)) });
     this.seen.add(evt.id);
@@ -1191,7 +1197,7 @@ export class Client {
     let next;
     try { next = await joinGroup({ context: this.csOf(state).ctx, welcome: msg.welcome, keyPackage: decode(keyPackageDecoder, r.kp), privateKeys: decode(privateKeyPackageDecoder, r.priv) }); } catch { return; }
     const a = adminLeafIn(next, body, signer.key);
-    if (hex(next.groupContext.groupId) !== gid || a == null) return;
+    if (hex(next.groupContext.groupId) !== gid || a == null || this.refuseThird(conv, next, state)) return;
     this.followAdmin(conv, a, signer.certs);
     conv.rejoin = null;
     conv.rekeys = [];
@@ -1226,7 +1232,7 @@ export class Client {
     if (!next) return;
     // Same group, the same admin in its seat: otherwise refuse.
     const a = adminLeafIn(next, body, signer.key);
-    if (hex(next.groupContext.groupId) !== gid || a == null) return;
+    if (hex(next.groupContext.groupId) !== gid || a == null || this.refuseThird(conv, next, state)) return;
     this.followAdmin(conv, a, signer.certs);
     conv.rekeys = [];
     conv.keysRefreshed = Date.now();
@@ -1616,6 +1622,7 @@ export class Client {
       // The conversation announced by our own device, its admin in its seat.
       const a = adminLeafIn(state, body, signer.key);
       if (hex(state.groupContext.groupId) !== p.groupId || a == null) return true;
+      if (p.kind === "direct" && peopleOf(state).size > 2) { console.warn("a third person in a 1:1: not taken on this device"); return true; }
       const conv = await this.newConv(state, { kind: p.kind, name: p.name, tag: p.tag, peerName: p.peerName, relays: p.relays, net: this.netOf(p), role: p.role, label: p.label, admin: a, adminCerts: [...(p.certs || []), ...signer.certs] });
       conv.viaLink = link.id;
       if (p.pic && !conv.pic) conv.pic = p.pic;
@@ -3299,9 +3306,28 @@ export class Client {
     await this._sendControl(conv, { t: "prof", a: this.me.avatar || null, d: this.me.photo || null, v: this.me.profV });
   }
 
+  // A 1:1 stays between its two people: the one who changes it may add devices of either (certified by
+  // their owner), never someone else. True: refused, and said once in the conversation. We then stay in the
+  // epoch we were in; a later rejoin works again once that person is out.
+  addsSomeone(conv, next, before) {
+    if (conv.kind !== "direct") return false;
+    const was = peopleOf(before);
+    return [...peopleOf(next)].some((p) => !was.has(p));
+  }
+  refuseThird(conv, next, before) {
+    if (!this.addsSomeone(conv, next, before)) return false;
+    console.warn("a third person in a 1:1: refused", conv.id);
+    if (!conv.thirdRefused) {
+      conv.thirdRefused = true;
+      conv.messages.push(this.sysMsg("system.thirdRefused", { name: conv.memberByIndex?.[this.adminLeaf(conv)]?.name || conv.peerName || "?" }));
+    }
+    return true;
+  }
+
   // After a membership change: new safety code (to compare again) and a line in the conversation.
   async applyState(conv, state, before) {
     conv.behindSince = null;
+    delete conv.thirdRefused;
     const wasList = memberList(before), nowList = memberList(state);
     const wasKeys = new Set(wasList.map((m) => m.key)), nowKeys = new Set(nowList.map((m) => m.key));
     const addedL = nowList.filter((m) => !wasKeys.has(m.key)), goneL = wasList.filter((m) => !nowKeys.has(m.key));
@@ -3434,6 +3460,7 @@ export class Client {
         if (conv.rekeys?.length) return;
         conv.removed = true;
       }
+      if (!conv.removed && this.refuseThird(conv, res.newState, state)) return;
       const handed = conv.removed ? null : await this.readHandOver(conv, state, res.newState, res.aad);
       if (handed) this.setAdmin(conv, handed.leaf, handed.cert);
       await this.applyState(conv, res.newState, state);
