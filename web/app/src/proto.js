@@ -662,6 +662,8 @@ function adminLeafIn(state, body, keyHex) {
 // A conversation the same on all of this person's devices: its tag (chats, groups) or its id (channels).
 const listKey = (c) => (c.kind === "channel" ? (/^[0-9a-f]{32}$/.test(c.id) ? `c:${c.id}` : null) : /^[0-9a-f]{32}$/.test(c.tag || "") ? `t:${c.tag}` : null);
 // Pinned and archived as another device of this person says ({ p: when pinned or 0, a: archived, at }).
+// When it was last pinned or archived by hand; 1 for an archive older than this record (any dated change wins).
+const listTime = (c) => c.listAt || c.pinned || (c.archived ? 1 : 0);
 const applyListState = (conv, x) => {
   conv.listAt = Number(x.at);
   if (Number(x.p) > 0 && !x.a) conv.pinned = Number(x.p); else delete conv.pinned;
@@ -840,6 +842,9 @@ export class Client {
     // Events kept until a relay took them (commits, Welcomes): again every minute, and right after start.
     this.keptTimer = setInterval(() => this.resendKept().catch((e) => console.warn("kept events", e)), 60000);
     setTimeout(() => this.resendKept().catch(() => {}), 5000);
+    const lists = () => this.sendListState().catch((e) => console.warn("pins and archives to the other devices", e));
+    setTimeout(lists, this.listDelayMs ?? 6000);
+    this.listTimer = setInterval(lists, this.listEveryMs ?? 60000);
   }
 
   isMoved() { return ["pending", "claimed"].includes(this.moved?.status); }
@@ -1457,7 +1462,7 @@ export class Client {
         posts: conv.posts?.length ? conv.posts.map(({ src, reports, reported, status, ...p }) => p) : undefined,
         // Where to wake the others: without it, a message written on the new device woke nobody.
         pushTargets: conv.pushTargets && Object.keys(conv.pushTargets).length ? conv.pushTargets : undefined,
-        list: conv.listAt || conv.pinned ? { p: conv.pinned || 0, a: conv.archived ? 1 : 0, at: conv.listAt || conv.pinned } : undefined,
+        list: listTime(conv) ? { p: conv.pinned || 0, a: conv.archived ? 1 : 0, at: listTime(conv) } : undefined,
         kp: b64(encode(keyPackageEncoder, kp.publicPackage)), priv: b64(encode(privateKeyPackageEncoder, kp.privatePackage)),
       });
       link.shared.push(conv.id);
@@ -1913,15 +1918,22 @@ export class Client {
   }
   // Pins and archives follow on this person's other devices, through the link's private channel: the other
   // people of a conversation never see them. Every change made by hand is sent each time (a device that
-  // missed one catches up with the next), and for each conversation the most recent change wins.
+  // missed one catches up with the next), and for each conversation the most recent change wins. At start,
+  // and every minute after a failure, what a device was not sent yet goes out: pins from before this existed,
+  // a change made offline.
   listState() {
-    return this.convs.filter((c) => listKey(c) && (c.listAt || c.pinned)).slice(-1000)
-      .map((c) => ({ k: listKey(c), p: c.pinned || 0, a: c.archived ? 1 : 0, at: c.listAt || c.pinned }));
+    return this.convs.filter((c) => listKey(c) && listTime(c)).slice(-1000)
+      .map((c) => ({ k: listKey(c), p: c.pinned || 0, a: c.archived ? 1 : 0, at: listTime(c) }));
   }
   async sendListState(links = this.links.filter((l) => l.key && l.confirmed && !l.handoff)) {
     const c = this.listState();
     if (!c.length) return;
-    for (const l of links) await this.publishLink(l, { t: "list", c });
+    const sum = b64u.enc((await sha256(te.encode(JSON.stringify(c)))).slice(0, 12));
+    for (const l of links) {
+      if (l.listSent === sum) continue; // this very list is already there
+      const acks = await this.publishLink(l, { t: "list", c });
+      if (acks?.some((a) => a.ok)) { l.listSent = sum; this.saveSoon(); }
+    }
   }
   async onLinkList(body) {
     if (!Array.isArray(body?.c)) return;
@@ -1930,7 +1942,7 @@ export class Client {
       const at = Number(x?.at);
       if (typeof x?.k !== "string" || !Number.isFinite(at) || at <= 0) continue;
       const conv = this.convs.find((c) => listKey(c) === x.k);
-      if (!conv || at <= (conv.listAt || conv.pinned || 0)) continue;
+      if (!conv || at <= listTime(conv)) continue;
       applyListState(conv, x);
       changed = true;
     }

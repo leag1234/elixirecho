@@ -11,9 +11,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (f, what, ms = 60000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await f()) return; await sleep(200); } throw new Error("timeout: " + what); };
 const check = (ok, what) => { console.log(`${ok ? "ok  " : "FAIL"} ${what}`); if (!ok) throw new Error(what); };
 setTimeout(() => { console.log("LINK LIST FAILED: still running after 4 minutes"); Deno.exit(1); }, 240000);
-const client = async (name) => { const c = new Client(mem(), {}); await c.init(); if (name) await c.setName(name); c.batchMs = 300; return c; };
+const client = async (name, store = mem()) => { const c = new Client(store, {}); c.listDelayMs = 1500; c.listEveryMs = 1e8; await c.init(); if (name) await c.setName(name); c.batchMs = 300; return c; };
 try {
-  const phone = await client("Gaël");
+  const phoneStore = mem();
+  let phone = await client("Gaël", phoneStore);
   const friends = {};
   for (const name of ["Ana", "Bob", "Cléo"]) {
     const f = friends[name] = await client(name);
@@ -58,6 +59,7 @@ try {
   const realPublish = phone.publishLink.bind(phone);
   phone.publishLink = async () => [];
   await phone.setPinned(conv(phone, "Bob").id, true);
+  await sleep(500); // the attempt fails
   phone.publishLink = realPublish;
   await sleep(1500);
   check(!conv(pc, "Bob").pinned, "(the computer missed it)");
@@ -68,6 +70,25 @@ try {
   await until(() => !conv(phone, "Cléo").pinned, "the computer's later change on the phone", 30000);
   await sleep(2000);
   check(!conv(pc, "Cléo").pinned && !conv(phone, "Cléo").pinned, "the latest change wins on both (an older one sent again does not undo it)");
+
+  // 3b. Pinned or archived by a version that did not sync, on devices linked long ago: sent at the next
+  // start, with nothing touched. An old archive does not undo a dated change.
+  for (const [name, f] of [["Ana", "archived"], ["Bob", "pinned"], ["Cléo", "pinned"]]) for (const c of [phone, pc]) { const x = conv(c, name); delete x.listAt; delete x.pinned; delete x.archived; }
+  await pc.setPinned(conv(pc, "Ana").id, true); // dated, on the computer
+  await until(() => conv(phone, "Ana").pinned, "the computer's pin", 30000);
+  conv(phone, "Ana").archived = true; delete conv(phone, "Ana").pinned; delete conv(phone, "Ana").listAt;
+  conv(phone, "Bob").pinned = Date.now() - 86400000;
+  conv(phone, "Cléo").archived = true;
+  for (const l of phone.links) delete l.listSent;
+  await phone.save(); await phone.pool.close();
+  for (const t of ["listTimer", "keptTimer"]) clearInterval(phone[t]);
+  phone = await client(null, phoneStore);
+  await until(() => conv(pc, "Bob").pinned && conv(pc, "Cléo").archived, "pins and archives from before, at the next start", 30000);
+  check(true, "pins and archives from an older version arrive at the next start");
+  check(!!conv(pc, "Ana").pinned && !conv(pc, "Ana").archived, "an undated archive does not undo a later pin");
+  let sent = 0; const pl = phone.publishLink; phone.publishLink = async function (...a) { sent++; return pl.apply(this, a); };
+  await sleep(1000); await phone.sendListState();
+  check(!sent, "the same list is not sent twice");
 
   // 4. The friends saw nothing of it.
   for (const [name, f] of Object.entries(friends)) {
