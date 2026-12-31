@@ -88,11 +88,24 @@ try {
   let aged = 0;
   for (const [k, v] of rows()) { each(v, (x) => { aged++; delete x.reactV; delete x.early; for (const q of x.posts) { if (q.reactions) q.reactions = {}; delete q.reactAt; } }); store.m.set(k, v); }
   check(aged > 0, "a profile as the older version left it");
-  late = await client(null, store);
-  check(!Object.keys(counts(late, "First")).length || ch(late).recount, "it starts without the lost reactions");
+  // Meanwhile messages go out: on a phone each save takes long, and there may be hundreds of old events.
+  for (let i = 0; i < 150; i++) { const q = ch(readers[1]); await readers[1]._publishChannel(q, "seen", await readers[1]._channelSign("seen", q, { ids: [post(readers[1], "First").id], key: btoa(String.fromCharCode(...q.reactionKey.publicKey)) }, q.reactionKey)); }
+  const all = await client("All"); // a profile that took them all, to mark them as seen
+  await all.joinChannel(link); await sleep(2500);
+  const seenKey = [...store.m.keys()].find((k) => k === "seen");
+  store.m.set(seenKey, [...new Set([...store.m.get(seenKey), ...all.seen])]);
+  late = new Client(store); late.recountMs = 500; late.blobsOff = true;
+  await late.init();
+  const save = late.save; let saves = 0;
+  late.save = async function () { saves++; await sleep(100); return save.call(this); };
+  await until(() => late.recounting || saves > 3, "the old events come back from the relay");
+  const t0 = Date.now();
+  await late.createInvite({ label: "Someone", text: "Hello" });
+  check(Date.now() - t0 < 3000, `an action of the user does not wait for them (${Date.now() - t0} ms)`);
   await until(() => same(counts(late, "First"), { funny: 1, insightful: 1, touching: 1 }), "the lost reactions are read again");
   check(!ch(late).unread && ch(late).posts.length === 2, "nothing is announced twice");
   await until(() => !ch(late).recount, "done once every relay has sent all it keeps");
+  check(saves < 20, `few saves for all that (${saves})`);
   await late.save(); await late.pool.close();
   late = await client(null, store);
   check(!ch(late).recount, "not done again at the next start");

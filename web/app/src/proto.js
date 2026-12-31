@@ -1703,6 +1703,9 @@ export class Client {
     }
   }
 
+  saveSoon() {
+    this.saveTimer ||= setTimeout(() => { this.saveTimer = null; this.enqueue(() => this.save(), { background: true }); }, this.saveSoonMs ?? 2000);
+  }
   async save() {
     // One transaction: after a sudden restart, this save entirely or the previous one (convstore.js).
     await this.convStore.save(this.convs.map((c) => c.kind === "channel" ? this.serializeChannel(c) : c), [
@@ -2458,6 +2461,8 @@ export class Client {
         return;
       }
     }
+    // A channel whose early reactions an older version lost: read again, behind everything else.
+    if (this.seen.has(evt.id) && this.recountLater(evt)) return;
     const asked = this.pool.relays.find((r) => r.url === relay)?.catching.get(sub);
     if (!asked || evt.kind === EPH_KIND || evt.created_at > asked / 1000) return this.enqueue(() => this.onEvent(evt));
     this.backlog ||= [];
@@ -2488,9 +2493,6 @@ export class Client {
     // 0.1.1798277893 put them there, and that list is kept, so its link would stay "not found" for good. The
     // look keeps its own list against doubles.
     const wasSeen = this.seen.has(evt.id);
-    // A channel whose early reactions an older version lost: they are read again (recount, channels.js).
-    const again = wasSeen && this.convs.find((c) => c.recount && c.kind === "channel" && (c.tag === h || (c.oldTags || []).includes(h)));
-    if (again) { await this.onChannelEvent(again, evt, { again: true }); return this.save(); }
     if (wasSeen && !this.channelPeeks?.has(h)) return;
     if (evt.content.startsWith(BLOB_PREFIX) && !this.canBlobNet()) {
       // Tor Browser: a file server would be reached outside what Echo knows to be Tor. A post-quantum group
@@ -2527,7 +2529,11 @@ export class Client {
     if (!peekOnly) this.seen.add(evt.id);
     if (inv) await this.onJoin(inv, evt);
     else if (join) await this.onWelcome(join, evt);
-    else if (channel) await this.onChannelEvent(channel, evt);
+    else if (channel) {
+      // Reactions, views, presence: many of them in a busy channel, and a save goes over every conversation.
+      // Saved together, a little later (with the list of seen events: closed before, they are simply read again).
+      if ((await this.onChannelEvent(channel, evt)) === "later") { this.saveSoon(); return; }
+    }
     else if (conv) await this.onGroupMessage(conv, evt.content);
     else if (ctl) await this.onControl(ctl, evt);
     else if (rejoin) await this.onRejoinWelcome(rejoin, evt);

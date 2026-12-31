@@ -756,9 +756,9 @@ export const channelMethods = {
     if (m.t === "rotate" && c.linkTime && m.ts <= c.linkTime) return;
     if (m.t === "post") return this._onChannelPost(c, m);
     if (m.t === "delete") return this._onChannelDelete(c, m);
-    if (m.t === "react") return this._onChannelReaction(c, m);
-    if (m.t === "seen") return this._onChannelSeen(c, m);
-    if (m.t === "here" || m.t === "bye") return this._onChannelPresence(c, m);
+    if (m.t === "react") { await this._onChannelReaction(c, m); if (!again) this.onChange(); return "later"; } // shown at once
+    if (m.t === "seen") { await this._onChannelSeen(c, m); return "later"; }
+    if (m.t === "here" || m.t === "bye") { await this._onChannelPresence(c, m); return "later"; }
     if (m.t === "rotate") return this._onChannelRotate(c, m);
     if (m.t === "roster") return this._onChannelRoster(c, m);
     if (m.t === "transfer") return this._onChannelTransfer(c, m);
@@ -909,13 +909,33 @@ export const channelMethods = {
   },
   // Channels kept by an older version: their reactions are read again from the relays, once. Done when every
   // connected relay has sent all it keeps (tried at the next start otherwise).
+  // Hundreds of events, on a phone: a little at a time, after any message to send or receive, and saved once
+  // at the end (a save goes over every conversation; one per event kept messages waiting for minutes).
+  recountLater(evt) {
+    const h = Array.isArray(evt.tags) ? evt.tags.find((t) => Array.isArray(t) && t[0] === "h")?.[1] : null;
+    const c = h && this.convs.find((x) => x.recount && x.kind === "channel" && (x.tag === h || (x.oldTags || []).includes(h)));
+    if (!c) return false;
+    (this.recountList ||= []).push([c, evt]);
+    if (!this.recounting) { this.recounting = true; this.enqueue(() => this._recountSome(), { background: true }); }
+    return true;
+  },
+  async _recountSome() {
+    const t0 = Date.now();
+    while (this.recountList.length && Date.now() - t0 < 40) {
+      const [c, evt] = this.recountList.shift();
+      try { await this.onChannelEvent(c, evt, { again: true }); } catch (e) { console.warn("recount", e); }
+    }
+    if (this.recountList.length) { setTimeout(() => this.enqueue(() => this._recountSome(), { background: true }), 10); return; } // the screen gets its turn
+    this.recounting = false;
+    await this.save();
+  },
   watchRecount() {
     if (!this.convs.some((c) => c.kind === "channel" && c.recount)) return;
     const t0 = Date.now();
     const timer = setInterval(() => {
       if (!this.convs.some((c) => c.recount)) return clearInterval(timer);
       const open = this.pool.relays.filter((r) => r.state === "open" && !r.url.startsWith("mesh:"));
-      if (Date.now() - t0 < (this.recountMs ?? 30000) || !open.length || this.backlogTimer || !open.every((r) => this.subIds?.every((id) => this.eose?.get(r.url)?.has(id)))) return;
+      if (Date.now() - t0 < (this.recountMs ?? 30000) || !open.length || this.backlogTimer || this.recounting || !open.every((r) => this.subIds?.every((id) => this.eose?.get(r.url)?.has(id)))) return;
       clearInterval(timer);
       this.enqueue(async () => { for (const c of this.convs) if (this.onNet(c)) delete c.recount; await this.save(); }, { background: true }).catch((e) => console.warn("recount", e));
     }, Math.min(5000, this.recountMs ?? 5000));
