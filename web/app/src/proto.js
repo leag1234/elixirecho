@@ -813,6 +813,7 @@ export class Client {
     if (this.isMoved()) return;
     this.pool.start();
     await this.resubscribe();
+    this.watchRecount();
     this.renewChannelListings().catch((e) => console.warn("channel listings", e));
     this.renewChannelPresence().catch((e) => console.warn("channel presence", e));
     this.renewChannelInfo().catch((e) => console.warn("channel info", e));
@@ -2487,6 +2488,9 @@ export class Client {
     // 0.1.1798277893 put them there, and that list is kept, so its link would stay "not found" for good. The
     // look keeps its own list against doubles.
     const wasSeen = this.seen.has(evt.id);
+    // A channel whose early reactions an older version lost: they are read again (recount, channels.js).
+    const again = wasSeen && this.convs.find((c) => c.recount && c.kind === "channel" && (c.tag === h || (c.oldTags || []).includes(h)));
+    if (again) { await this.onChannelEvent(again, evt, { again: true }); return this.save(); }
     if (wasSeen && !this.channelPeeks?.has(h)) return;
     if (evt.content.startsWith(BLOB_PREFIX) && !this.canBlobNet()) {
       // Tor Browser: a file server would be reached outside what Echo knows to be Tor. A post-quantum group

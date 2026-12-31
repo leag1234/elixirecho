@@ -1529,8 +1529,12 @@ function composer(onText, placeholder = t("chat.placeholder"), onFile = null, co
     ui.emoji = false;
     pop.hidden = true;
     const mn = mentionsIn(text);
+    // In a channel one posts, then reads: on a phone the keyboard closes, and the new post is in view.
+    const done = onFile?.channel && matchMedia("(pointer: coarse)").matches;
+    if (onFile?.channel) ui.channelEnd = true;
+    if (done) input.blur();
     await onText(text, re || undefined, mn.length ? mn : undefined);
-    document.getElementById("msg")?.focus();
+    if (!done) document.getElementById("msg")?.focus();
   } },
     h("div", { class: "field" },
       h("button", { type: "button", class: `icon-btn emoji-toggle${ui.emoji ? " on" : ""}`, "aria-label": t("chat.emojis"), "aria-pressed": ui.emoji ? "true" : "false", onclick: () => { ui.emoji = !ui.emoji; render(); } }, icon("smile")),
@@ -1609,6 +1613,7 @@ async function sendPickedFile(file, input, onFile, conv = null) {
     if (prepared.mime?.startsWith("image/")) prepared.preview = URL.createObjectURL(new Blob([prepared.bytes], { type: prepared.mime }));
     if (prepared.bytes.length > MAX_FILE_BYTES) throw new Error(t("chat.fileTooBig", { size: fmtSize(prepared.bytes.length), max: fmtSize(MAX_FILE_BYTES) }));
     ui.preparingFile = null;
+    if (onFile.channel) ui.channelEnd = true;
     await onFile(prepared, caption); // the preview stays: the message shows it while the photo goes out
   } catch (e) {
     ui.preparingFile = null; notices.push(errText(e)); render();
@@ -2345,7 +2350,7 @@ function renderChannel(c) {
     h("ol", { class: "channel-list", role: "log", "aria-live": "polite", "aria-label": t("channel.posts") }, ...items),
     writer
       // No conversation passed: no voice message, poll or location here, and the + button picks a photo.
-      ? composer((text) => client.publishChannelPost(c.id, { text }), t("channel.placeholder"), Object.assign((prepared, caption) => client.publishChannelPost(c.id, { text: caption, prepared }), { accept: "image/*" }))
+      ? composer((text) => client.publishChannelPost(c.id, { text }), t("channel.placeholder"), Object.assign((prepared, caption) => client.publishChannelPost(c.id, { text: caption, prepared }), { accept: "image/*", channel: true }))
       // Readers: what this place is, and the one thing they may want to do here.
       : c.closed ? null : h("div", { class: "channel-foot" },
         h("span", { class: "channel-foot-text" }, t("channel.readOnly")),
@@ -4024,7 +4029,15 @@ function render() {
     return;
   }
   lastSig = sig;
+  // A channel's posts stay where they were scrolled to (a reaction opened or given, a new post coming in);
+  // what one has just posted is shown.
+  const oldPosts = lastViewKey === viewKey() ? root.querySelector(".channel-list") : null;
+  const postsTop = oldPosts?.scrollTop || 0, postsEnd = postsTop > 0 && oldPosts.scrollHeight - postsTop - oldPosts.clientHeight < 4;
   root.replaceChildren(...kids);
+  const postList = root.querySelector(".channel-list");
+  if (postList && (ui.channelEnd || postsEnd)) postList.scrollTop = postList.scrollHeight; // at the end: stays there
+  else if (postList && postsTop) postList.scrollTop = postsTop;
+  ui.channelEnd = false;
   if (ui.sheet) queueMicrotask(() => { placeMsgMenu(); document.querySelector(".msg-menu .react-btn, .msg-menu button")?.focus({ preventScroll: true }); }); // keyboard users land in the menu
   const unread = client.convs.reduce((a, c) => a + (c.unread || 0), 0);
   document.title = unread ? `(${unread}) Echo` : "Echo";

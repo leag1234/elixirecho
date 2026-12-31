@@ -13,7 +13,8 @@ LOGS="$(mktemp -d)"
 # which rate-limit and then block an address that sends too much. PUBLIC=1 uses the real relays instead
 # (do it rarely). Mozilla's push service and the public file servers are still used, lightly.
 if [ "${PUBLIC:-}" != "1" ]; then
-  RELAY_PORT=$((7700 + RANDOM % 90))
+  P="${PART:-1}"; P="${P%/*}" # each part has its own ports
+  RELAY_PORT=$((7700 + (P - 1) * 30 + RANDOM % 30))
   deno run --allow-net --allow-read --config bots/deno.json tools/test-relay.js "$RELAY_PORT" >/dev/null 2>&1 &
   RELAY_PID=$!
   trap 'kill $RELAY_PID 2>/dev/null' EXIT
@@ -26,8 +27,12 @@ fi
 DENO_NET="deno run --allow-net --allow-read --allow-write --allow-env --allow-run --config bots/deno.json"
 PASS=(); FAIL=()
 
+# PART=2/3 runs only one step in three (the 2nd, 5th…): three runs side by side cover the whole suite.
+STEP=0
 step() { # step <name> <marker> <command…>
   local name="$1" marker="$2"; shift 2
+  STEP=$((STEP + 1))
+  [ -n "${PART:-}" ] && [ $(((STEP - 1) % ${PART#*/} + 1)) -ne "${PART%/*}" ] && return
   local t0=$SECONDS
   printf '%-34s ' "$name"
   if "$@" >"$LOGS/$name.log" 2>&1 && grep -q "$marker" "$LOGS/$name.log"; then
@@ -71,12 +76,14 @@ step "a device closed while the group changed" "OFFLINE DEVICE OK" $DENO_NET web
 step "deleted before it arrived" "EARLY OK" $DENO_NET web/app/dev/test-early.js
 step "posts in groups" "POSTS OK" $DENO_NET web/app/dev/test-posts.js
 step "information channels" "CHANNELS OK" $DENO_NET web/app/dev/test-channels.js
+step "information channels: reactions before their post" "CHANNEL EARLY OK" $DENO_NET web/app/dev/test-channel-early.js
 step "information channel attacks" "CHANNEL ATTACKS OK" $DENO_NET web/app/dev/test-channels-attacks.js
 step "public channel directory" "CHANNEL DIR OK\|CHANNEL DIR SKIPPED" $DENO_NET web/app/dev/test-channel-dir.js
 step "Tor mode: relays and networks" "TOR MIXED OK" $DENO_NET web/app/dev/test-tor-mixed.js
 
 # Browser selftest: a local static server and headless Chrome.
-PORT=$((8900 + RANDOM % 90))
+P="${PART:-1}"; P="${P%/*}"
+PORT=$((8900 + (P - 1) * 30 + RANDOM % 30))
 python3 -m http.server "$PORT" --bind 127.0.0.1 --directory web >/dev/null 2>&1 &
 SERVER=$!
 sleep 1
@@ -99,6 +106,7 @@ step "edit and delete" "EDIT OK\|EDIT SKIPPED" deno run -A --config bots/deno.js
 step "conversation header" "CHAT HEADER OK\|CHAT HEADER SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-chat-header.js "http://127.0.0.1:$PORT/app/"
 step "posts: the screen" "POSTS UI OK\|POSTS UI SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-posts-ui.js "http://127.0.0.1:$PORT/app/"
 step "information channels: the screen" "CHANNELS UI OK\|CHANNELS UI SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-channels-ui.js "http://127.0.0.1:$PORT/app/"
+step "channel: scrolling, posting; reply button under the mouse" "CHANNEL SCROLL OK\|CHANNEL SCROLL SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-channel-scroll.js "http://127.0.0.1:$PORT/app/"
 step "public channel directory: the screen" "CHANNEL DIR UI OK\|CHANNEL DIR UI SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-channel-dir-ui.js "http://127.0.0.1:$PORT/app/"
 step "in-app browser: open the full link" "INAPP OK\|INAPP SKIPPED" deno run -A web/app/dev/test-inapp-open.js "http://127.0.0.1:$PORT/app/"
 step "storage: one record per conversation" "CONVSTORE OK" deno run --config bots/deno.json web/app/dev/test-convstore.js

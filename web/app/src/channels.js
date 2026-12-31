@@ -27,6 +27,9 @@ const MAX_SEEN_IDS = 50, MAX_VIEWERS = 5000, SEEN_EVERY_MS = 10000;
 // Subscribers: each reader's app says "here" under its random per-channel key when it joins, then again
 // every week while the channel stays on the device, and "bye" when it leaves. The owner and moderators
 // count the distinct keys heard from in the last 30 days: how many, never who.
+// A reaction or a deletion that comes before its post (relays send the newest first, some only their last
+// 100 events) waits for it: at most this many posts waited for, and answers for each.
+const MAX_EARLY_POSTS = 200, MAX_EARLY_REACTIONS = 5000;
 const INFO_RENEW_MS = 7 * 86400000;
 const HERE_EVERY_MS = 7 * 86400000, HERE_WINDOW_MS = 30 * 86400000, MAX_AUDIENCE = 50000;
 
@@ -534,6 +537,8 @@ export const channelMethods = {
   },
   async _applyReaction(c, p, m, keyHash) {
     p.reactions ||= {};
+    p.reactAt ||= {}; // when each reader last reacted: an older reaction coming late does not undo it
+    p.reactAt[keyHash] = m.ts;
     for (const [e, keys] of Object.entries(p.reactions)) {
       const next = keys.filter((k) => k !== keyHash);
       if (next.length) p.reactions[e] = next; else delete p.reactions[e];
@@ -582,7 +587,7 @@ export const channelMethods = {
       if (p.viewers.length < MAX_VIEWERS) p.viewers.push(who); else p.viewsMore = (p.viewsMore || 0) + 1;
     }
   },
-  _deleteChannelPost(c, p) { for (const k of ["text", "file", "share", "shareable", "reactions"]) delete p[k]; p.deleted = true; },
+  _deleteChannelPost(c, p) { for (const k of ["text", "file", "share", "shareable", "reactions", "reactAt", "myReaction"]) delete p[k]; p.deleted = true; },
 
   async rotateChannel(convId) {
     return this.enqueue(async () => {
@@ -738,13 +743,15 @@ export const channelMethods = {
     await this.resubscribe();
   },
 
-  async onChannelEvent(c, evt) {
+  // again: an event already taken by a version that lost early reactions (see recount): only those are read.
+  async onChannelEvent(c, evt, { again = false } = {}) {
     let m;
     const tag = evt.tags?.find((x) => x[0] === "h")?.[1];
     const old = (c.oldKeys || []).find((x) => x.tag === tag);
     const key = old ? old.key : c.key;
     try { const raw = await channelOpen(key, evt.content); m = cleanChannelBody(raw, Date.now()); if (m) m.raw = raw; } catch { return; }
     if (!m || m.ch !== c.id) return;
+    if (again && m.t !== "react" && m.t !== "delete") return;
     if (m.t === "info") return this._onChannelInfo(c, m);
     if (m.t === "rotate" && c.linkTime && m.ts <= c.linkTime) return;
     if (m.t === "post") return this._onChannelPost(c, m);
@@ -777,6 +784,7 @@ export const channelMethods = {
       ...(c.public ? { public: true } : {}), ...(c.listingKey ? { listingKey: c.listingKey } : {}),
       ...(c.listingEventId ? { listingEventId: c.listingEventId } : {}), ...(c.listingAt ? { listingAt: c.listingAt } : {}),
       ...(c.linkTime ? { linkTime: c.linkTime } : {}), ...(c.infoAt ? { infoAt: c.infoAt } : {}), ...(c.pending && Object.keys(c.pending).length ? { pending: c.pending } : {}), ...(c.closed ? { closed: true } : {}), ...(c.left ? { left: true } : {}), ...(c.muted ? { muted: c.muted } : {}), ...(c.pinned ? { pinned: c.pinned } : {}), ...(c.archived ? { archived: true } : {}), ...(c.listAt ? { listAt: c.listAt } : {}),
+      ...(c.recount ? {} : { reactV: 2 }), ...(c.early && Object.keys(c.early).length ? { early: c.early } : {}),
       ...(c.seenSent?.length ? { seenSent: c.seenSent } : {}), ...(c.hereAt ? { hereAt: c.hereAt } : {}), ...(c.audience && Object.keys(c.audience).length ? { audience: c.audience } : {}), ...(c.about ? { about: c.about } : {}), ...(c.pic ? { pic: c.pic } : {}),
     };
   },
@@ -784,6 +792,8 @@ export const channelMethods = {
     withNoMessages(c);
     // The app stopped while a post was going out: it was not sent (its photo preview is gone too).
     for (const p of c.posts || []) if (p.status === "uploading" || p.status === "sending") { p.status = "failed"; if (p.file) delete p.file.preview; }
+    // Before December 31, 2026, a reaction received before its post was lost for good: read them again, once.
+    if (!(c.reactV >= 2)) c.recount = true;
     c.key = unb64(c.key);
     if (c.signKey) c.signKey = { signKey: unb64(c.signKey.signKey), publicKey: unb64(c.signKey.publicKey) };
     if (c.reactionKey) c.reactionKey = { signKey: unb64(c.reactionKey.signKey), publicKey: unb64(c.reactionKey.publicKey) };
@@ -853,26 +863,62 @@ export const channelMethods = {
     if (Date.now() - m.ts > POST_KEEP_MS || c.posts?.some((p) => p.id === m.id)) return;
     const owner = m.key === roster.owner, author = owner ? "" : roster.mods.find((x) => x.k === m.key)?.n || "?";
     const myKey = c.signKey ? keyB64(c.signKey.publicKey) : null, mine = myKey === m.key;
-    c.posts = [...(c.posts || []), { id: m.id, ts: m.ts, author, owner: owner || undefined, key: m.key, mine, text: m.text, file: m.file, share: m.sh, shareable: m.os, reactions: {} }]
-      .sort((a, b) => a.ts - b.ts).slice(-MAX_POSTS);
-    if (mine) return; // written on another of our linked devices
+    const p = { id: m.id, ts: m.ts, author, owner: owner || undefined, key: m.key, mine, text: m.text, file: m.file, share: m.sh, shareable: m.os, reactions: {} };
+    c.posts = [...(c.posts || []), p].sort((a, b) => a.ts - b.ts).slice(-MAX_POSTS);
+    await this._applyEarly(c, p);
+    if (mine || p.deleted) return; // written on another of our linked devices
     c.unread = (c.unread || 0) + 1;
     try { this.onMessage?.(c, { text: m.text, sender: author, file: m.file }); } catch (e) { console.warn(e); }
   },
   async _onChannelDelete(c, m) {
     const p = c.posts?.find((x) => x.id === m.to), roster = this.channelRoster(c, m.ep);
-    if (!p || !roster) return;
+    if (p?.deleted || !roster) return;
     // The owner deletes any post; a moderator still named deletes his own.
     const owner = m.key === roster.owner || m.key === c.owner;
-    const own = !!p.key && m.key === p.key && roster.mods.some((x) => x.k === m.key);
-    if (!(owner || own) || !(await this._channelVerify(m, m.key))) return;
-    this._deleteChannelPost(c, p);
+    const mod = roster.mods.some((x) => x.k === m.key);
+    if (!(owner || (mod && (!p || (!!p.key && m.key === p.key)))) || !(await this._channelVerify(m, m.key))) return;
+    if (p) return this._deleteChannelPost(c, p);
+    const e = this._earlyFor(c, m.to); // whose post it is: known when it comes
+    if (owner) e.del = true; else e.delBy = [...new Set([...(e.delBy || []), m.key])].slice(-MAX_MODS);
   },
   async _onChannelReaction(c, m) {
     const p = c.posts?.find((x) => x.id === m.to);
+    if (p?.deleted) return;
     const hash = hex((await sha256(unb64(m.key))).slice(0, 16));
-    if (!p || p.deleted || !(await this._channelVerify(m, m.key))) return;
-    await this._applyReaction(c, p, m, hash);
+    if ((p?.reactAt?.[hash] || 0) >= m.ts || !(await this._channelVerify(m, m.key))) return;
+    if (p) return this._applyReaction(c, p, m, hash);
+    const e = this._earlyFor(c, m.to), r = (e.r ||= {});
+    if ((r[hash]?.[1] || 0) >= m.ts || (!r[hash] && Object.keys(r).length >= MAX_EARLY_REACTIONS)) return;
+    r[hash] = [m.e, m.ts];
+  },
+  // What came before its post, kept until it does.
+  _earlyFor(c, postId) {
+    c.early ||= {};
+    if (!Object.hasOwn(c.early, postId)) {
+      const old = Object.entries(c.early).filter(([, e]) => Date.now() - e.at < POST_KEEP_MS).sort((a, b) => a[1].at - b[1].at).slice(-(MAX_EARLY_POSTS - 1));
+      c.early = Object.fromEntries([...old, [postId, { at: Date.now() }]]);
+    }
+    return c.early[postId];
+  },
+  async _applyEarly(c, p) {
+    const e = c.early && Object.hasOwn(c.early, p.id) ? c.early[p.id] : null;
+    if (!e) return;
+    delete c.early[p.id];
+    if (e.del || e.delBy?.includes(p.key)) return this._deleteChannelPost(c, p);
+    for (const [hash, [emoji, ts]] of Object.entries(e.r || {})) await this._applyReaction(c, p, { e: emoji, ts }, hash);
+  },
+  // Channels kept by an older version: their reactions are read again from the relays, once. Done when every
+  // connected relay has sent all it keeps (tried at the next start otherwise).
+  watchRecount() {
+    if (!this.convs.some((c) => c.kind === "channel" && c.recount)) return;
+    const t0 = Date.now();
+    const timer = setInterval(() => {
+      if (!this.convs.some((c) => c.recount)) return clearInterval(timer);
+      const open = this.pool.relays.filter((r) => r.state === "open" && !r.url.startsWith("mesh:"));
+      if (Date.now() - t0 < (this.recountMs ?? 30000) || !open.length || this.backlogTimer || !open.every((r) => this.subIds?.every((id) => this.eose?.get(r.url)?.has(id)))) return;
+      clearInterval(timer);
+      this.enqueue(async () => { for (const c of this.convs) if (this.onNet(c)) delete c.recount; await this.save(); }, { background: true }).catch((e) => console.warn("recount", e));
+    }, Math.min(5000, this.recountMs ?? 5000));
   },
   async _onChannelRotate(c, m) {
     if (m.ep !== c.epoch || !(await this._verifyOwner(c, m))) return;
