@@ -213,6 +213,11 @@ export default {
   "join.waiting": "正在等待 {name}：{name} 打开 Echo 后，聊天就会开始。你可以先关闭此页面，稍后再来。",
   "join.waitingApproval": "等待 {name} 接受你的请求。你可以关闭此页面，稍后再回来。",
   "join.forget": "从列表中移除",
+  "invite.delete": "删除邀请",
+  "invite.deleteConfirm": "删除发给 {name} 的邀请？链接将失效，在此等待发送的消息会被删除。",
+  "join.forgetConfirm": "移除 {name} 的邀请？你将不会加入此对话，在此等待发送的消息会被删除。",
+  "join.withdrawn": "{name} 已撤回此邀请。如果仍想聊天，请索取新链接。",
+  "home.withdrawnBy": "{name} 已撤回邀请",
   "join.writeWhileWaiting": "等待时先写消息",
 
   // --- writing to someone ---------------------------------------------------------------------

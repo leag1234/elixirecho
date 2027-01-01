@@ -212,6 +212,11 @@ export default {
   "join.waiting": "Esperando a {name}: el chat se abrirá en cuanto {name} abra Echo. Puedes cerrar esta página y volver más tarde.",
   "join.waitingApproval": "Esperando a que {name} acepte tu solicitud. Puedes cerrar esta página y volver más tarde.",
   "join.forget": "Quitar de la lista",
+  "invite.delete": "Eliminar la invitación",
+  "invite.deleteConfirm": "¿Eliminar la invitación a {name}? Su enlace dejará de funcionar y los mensajes en espera aquí se borran.",
+  "join.forgetConfirm": "¿Quitar la invitación de {name}? No te unirás a esta conversación y los mensajes en espera aquí se borran.",
+  "join.withdrawn": "{name} canceló esta invitación. Pide un enlace nuevo si aún quieres hablar.",
+  "home.withdrawnBy": "{name} canceló la invitación",
   "join.writeWhileWaiting": "Escribir mientras esperas",
 
   // --- writing to someone ---------------------------------------------------------------------

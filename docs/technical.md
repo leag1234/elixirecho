@@ -107,6 +107,11 @@ addressed by `sha256(w)`, which the invitee watches for a week. An invitee that 
 one: both ways coexist. Group invitations and bot links keep the classic exchange. Test:
 `web/app/dev/test-zero-wait.js`.
 
+**Withdrawn.** Deleting an invitation nobody answered removes it from the inviter's list and publishes a newer
+hello, `{n, x: 1, t}`, signed by the same key: whoever opens the link later is told, and cannot answer; someone
+already waiting is told too. A hello signed by another key is ignored, as usual. Versions before
+0.1.1798804378 do not know `x`: they show an invitation that stays waiting.
+
 **Single use.** A personal invitation accepts only one join. A second one is refused; the inviter
 publishes a signed refusal `"oc/v1/refused|<tag>|kpHash"`, and everyone is warned that the link may have been
 intercepted. An interceptor who has the link can read the first message and join in place of

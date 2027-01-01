@@ -212,6 +212,11 @@ export default {
   "join.waiting": "En attente de {name} : la conversation s'ouvrira dès que {name} aura ouvert Echo. Vous pouvez fermer cette page et revenir plus tard.",
   "join.waitingApproval": "En attente de l'accord de {name}. Vous pouvez fermer cette page et revenir plus tard.",
   "join.forget": "Retirer de la liste",
+  "invite.delete": "Supprimer l'invitation",
+  "invite.deleteConfirm": "Supprimer l'invitation envoyée à {name} ? Son lien ne marchera plus, et les messages en attente ici sont effacés.",
+  "join.forgetConfirm": "Retirer l'invitation de {name} ? Vous ne rejoindrez pas cette conversation, et les messages en attente ici sont effacés.",
+  "join.withdrawn": "{name} a annulé cette invitation. Demandez un nouveau lien si vous voulez toujours discuter.",
+  "home.withdrawnBy": "{name} a annulé l'invitation",
   "join.writeWhileWaiting": "Écrire en attendant",
 
   // --- writing to someone ---------------------------------------------------------------------

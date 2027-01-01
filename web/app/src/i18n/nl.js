@@ -212,6 +212,11 @@ export default {
   "join.waiting": "Wachten op {name}: de chat opent zodra {name} Echo opent. Je kunt deze pagina sluiten en later terugkomen.",
   "join.waitingApproval": "Wachten tot {name} je verzoek accepteert. Je kunt deze pagina sluiten en later terugkomen.",
   "join.forget": "Uit de lijst verwijderen",
+  "invite.delete": "Uitnodiging verwijderen",
+  "invite.deleteConfirm": "De uitnodiging aan {name} verwijderen? De link werkt dan niet meer en de berichten die hier wachten, worden gewist.",
+  "join.forgetConfirm": "De uitnodiging van {name} verwijderen? Je neemt niet deel aan dit gesprek en de berichten die hier wachten, worden gewist.",
+  "join.withdrawn": "{name} heeft deze uitnodiging ingetrokken. Vraag een nieuwe link als je nog wilt praten.",
+  "home.withdrawnBy": "{name} heeft de uitnodiging ingetrokken",
   "join.writeWhileWaiting": "Schrijf alvast iets",
 
   // --- writing to someone ---------------------------------------------------------------------

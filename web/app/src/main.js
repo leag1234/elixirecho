@@ -1694,7 +1694,10 @@ function renderJoin() {
   items.push(...(join?.outbox || []));
 
   const body = [];
-  if (!join) {
+  if (!join && hello?.x) { // the inviter deleted it
+    body.push(h("p", { class: "notice" }, t("join.withdrawn", { name: inviter })),
+      h("button", { type: "button", class: "text", onclick: () => { forgetUrlInvite(); go({ name: "home" }); } }, t("common.backToChats")));
+  } else if (!join) {
     const fields = [];
     if (!client.me) fields.push(
       h("label", { for: "name" }, group ? t("join.nameLabelGroup") : t("join.nameLabel", { name: inviter })),
@@ -1733,14 +1736,15 @@ function renderJoin() {
       h("button", { type: "button", class: "link", onclick: () => { forgetUrlInvite(); go({ name: "home" }); } }, t("common.later"))));
   } else if (join.status === "refused") {
     body.push(h("p", { class: "notice" }, t("join.refused", { name: inviter })));
-  } else if (join.status === "declined") {
-    body.push(h("p", { class: "notice" }, t("join.declined", { name: inviter })),
+  } else if (join.status === "declined" || join.status === "withdrawn") {
+    body.push(h("p", { class: "notice" }, t(join.status === "withdrawn" ? "join.withdrawn" : "join.declined", { name: inviter })),
       h("button", { type: "button", class: "text", onclick: async () => { await client.forgetJoin(join.id); go({ name: "home" }); } }, t("join.forget")));
   } else if (join.status === "rejected") {
     body.push(h("p", { class: "notice" }, t("join.rejected", { name: inviter })));
   } else {
     body.push(
       h("p", { class: "hint pulse" }, t(join.hello?.g?.ap ? "join.waitingApproval" : "join.waiting", { name: inviter })),
+      h("button", { type: "button", class: "text", onclick: () => openInviteSheet({ join: join.id, confirm: true }) }, t("join.forget")),
       composer((text) => client.queueMessage({ joinId: join.id }, text), t("join.writeWhileWaiting")));
   }
   return [
@@ -1822,13 +1826,14 @@ function holdFor(onHold) {
 const unlessHeld = (fn) => () => { if (ui.held) { ui.held = false; return; } fn(); };
 function renderConvSheet() {
   if (!ui.convSheet) { ui.held = false; return null; } // closed: the press that opened it is over
+  if (ui.convSheet.invite || ui.convSheet.join) return renderInviteSheet();
   const c = client.convs.find((x) => x.id === ui.convSheet.id);
   if (!c) { ui.convSheet = null; return null; }
   const close = () => { ui.convSheet = null; ui.held = false; render(); };
   const name = convTitle(c);
   const group = c.kind === "group";
   const body = ui.convSheet.rename ? renameForm(c, close) : ui.convSheet.confirm ? [
-    h("p", { class: "sheet-preview" }, t(group ? "conv.deleteGroupConfirm" : "conv.deleteConfirm", { name })),
+    h("p", { class: "sheet-note" }, t(group ? "conv.deleteGroupConfirm" : "conv.deleteConfirm", { name })),
     h("button", { type: "button", class: "danger", onclick: async () => { ui.convSheet = null; if (view.id === c.id) view = { name: "home" }; await client.deleteConv(c.id); render(); } }, icon("trash-2"), t("conv.deleteYes")),
     h("button", { type: "button", class: "muted", onclick: close }, t("common.cancel")),
   ] : [
@@ -1849,6 +1854,27 @@ function renderConvSheet() {
   ];
   return h("div", { class: "sheet-backdrop", onclick: (e) => { if (e.target === e.currentTarget && !justOpened()) close(); } },
     h("div", { class: "sheet", role: "dialog", "aria-label": t("conv.actions") }, ...body));
+}
+// The same for an invitation still waiting, sent (its link stops working) or received: take it off the list.
+const openInviteSheet = (what) => { ui.convSheet = what; ui.sheetAt = Date.now(); render(); };
+function renderInviteSheet() {
+  const { invite, join, confirm } = ui.convSheet;
+  const rec = invite ? client.invites.find((i) => i.id === invite && i.status === "pending") : client.joins.find((j) => j.id === join && j.status !== "joined");
+  if (!rec) { ui.convSheet = null; return null; } // answered in the meantime
+  const close = () => { ui.convSheet = null; ui.held = false; render(); };
+  const name = (invite ? rec.label : rec.inviterName) || t("default.invitation");
+  const remove = async () => {
+    ui.convSheet = null;
+    if (view.id === rec.id || view.joinId === rec.id) view = { name: "home" };
+    await (invite ? client.deleteInvite(rec.id) : client.forgetJoin(rec.id));
+    render();
+  };
+  return h("div", { class: "sheet-backdrop", onclick: (e) => { if (e.target === e.currentTarget && !justOpened()) close(); } },
+    h("div", { class: "sheet", role: "dialog", "aria-label": t(invite ? "invite.delete" : "join.forget") },
+      h("p", { class: confirm ? "sheet-note" : "sheet-preview no-select" }, confirm ? t(invite ? "invite.deleteConfirm" : "join.forgetConfirm", { name }) : name),
+      confirm ? h("button", { type: "button", class: "danger", onclick: remove }, icon("trash-2"), t("conv.deleteYes"))
+        : h("button", { type: "button", class: "danger", onclick: () => { ui.convSheet.confirm = true; render(); } }, icon("trash-2"), t(invite ? "invite.delete" : "join.forget")),
+      h("button", { type: "button", class: "muted", onclick: close }, t("common.cancel"))));
 }
 // Renaming, in the conversation's sheet: a group for everyone (its creator only), a 1:1 on this device.
 function renameForm(c, close) {
@@ -1881,7 +1907,7 @@ function renderHome({ archived = false } = {}) {
   const archivedCount = archived ? 0 : all.length - items.length;
   const pending = archived ? [] : client.invites.filter((i) => i.status === "pending" && i.kind !== "group");
   const waiting = archived ? [] : client.joins.filter((j) => j.status === "waiting");
-  const declined = archived ? [] : client.joins.filter((j) => j.status === "declined"); // a group link's admin said no
+  const declined = archived ? [] : client.joins.filter((j) => j.status === "declined" || j.status === "withdrawn"); // a group link's admin said no, or the invitation was deleted
   const preview = (c) => {
     const m = lastOf(c);
     if (!m) { const last = c.kind === "channel" ? null : c.messages.at(-1); return [(last && sysText(last)) || t(c.kind === "channel" ? "channel.noPosts" : "home.convOpened")]; }
@@ -1932,23 +1958,23 @@ function renderHome({ archived = false } = {}) {
       : null,
     h("ul", { class: "list" },
       items.map((c) => convRow(c)),
-      pending.map((i) => h("li", {}, h("button", { class: "row muted", onclick: () => go({ name: "pending", id: i.id }) },
+      pending.map((i) => h("li", {}, h("button", { class: "row muted", onclick: unlessHeld(() => go({ name: "pending", id: i.id })), ...holdFor(() => { buzz(10); openInviteSheet({ invite: i.id }); }) },
         avatar(i.label, null, { pending: true }),
         h("span", { class: "row-main" },
           h("span", { class: "row-top" }, h("span", { class: "row-title" }, i.label || t("default.invitation")), h("span", { class: "row-time" }, fmtWhen(i.created))),
           i.dm ? h("span", { class: "row-sub" }, icon("lock", "inline"), t("dm.waiting", { group: i.dm.group }))
           : i.linkSent === false ? h("span", { class: "row-sub warn" }, icon("triangle-alert", "inline"), t("pending.notSentTitle"))
             : h("span", { class: "row-sub" }, icon("clock", "inline"), t("home.notOpened")))))),
-      waiting.map((j) => h("li", {}, h("button", { class: "row muted", onclick: () => go({ name: "join", joinId: j.id }) },
+      waiting.map((j) => h("li", {}, h("button", { class: "row muted", onclick: unlessHeld(() => go({ name: "join", joinId: j.id })), ...holdFor(() => { buzz(10); openInviteSheet({ join: j.id }); }) },
         avatar(j.inviterName, j.hello?.a),
         h("span", { class: "row-main" },
           h("span", { class: "row-top" }, h("span", { class: "row-title" }, j.hello?.g ? j.hello.g.name : j.inviterName), h("span", { class: "row-time" }, fmtWhen(j.created))),
           h("span", { class: "row-sub" }, icon("clock", "inline"), t(j.hello?.g?.ap ? "home.waitingApproval" : "home.waitingFor", { name: j.inviterName })))))),
-      declined.map((j) => h("li", {}, h("button", { class: "row muted", onclick: () => go({ name: "join", joinId: j.id }) },
+      declined.map((j) => h("li", {}, h("button", { class: "row muted", onclick: unlessHeld(() => go({ name: "join", joinId: j.id })), ...holdFor(() => { buzz(10); openInviteSheet({ join: j.id }); }) },
         avatar(j.inviterName, j.hello?.a),
         h("span", { class: "row-main" },
           h("span", { class: "row-top" }, h("span", { class: "row-title" }, j.hello?.g ? j.hello.g.name : j.inviterName), h("span", { class: "row-time" }, fmtWhen(j.created))),
-          h("span", { class: "row-sub warn" }, icon("triangle-alert", "inline"), t("home.declinedBy", { name: j.inviterName })))))),
+          h("span", { class: "row-sub warn" }, icon("triangle-alert", "inline"), t(j.status === "withdrawn" ? "home.withdrawnBy" : "home.declinedBy", { name: j.inviterName })))))),
       archivedCount ? h("li", {}, h("button", { class: "row muted archived-row", onclick: () => go({ name: "archived" }) },
         h("span", { class: "avatar archived-icon", "aria-hidden": "true" }, icon("archive")),
         h("span", { class: "row-main" }, h("span", { class: "row-title" }, t("home.archived", { n: archivedCount }))))) : null,
@@ -2150,7 +2176,8 @@ function renderPending() {
   return [
     h("header", { class: "bar chat-bar" }, back(),
       h("span", { class: "title-button static" }, avatar(rec.label, null, { small: true }),
-        h("span", { class: "tb-text" }, h("span", { class: "title" }, rec.label), h("span", { class: "hint" }, rec.dm ? t("dm.waiting", { group: rec.dm.group }) : t(rec.linkSent === false ? "pending.notSentTitle" : "home.notOpened"))))),
+        h("span", { class: "tb-text" }, h("span", { class: "title" }, rec.label), h("span", { class: "hint" }, rec.dm ? t("dm.waiting", { group: rec.dm.group }) : t(rec.linkSent === false ? "pending.notSentTitle" : "home.notOpened")))),
+      h("button", { type: "button", class: "icon-btn", "aria-label": t("invite.delete"), title: t("invite.delete"), onclick: () => openInviteSheet({ invite: rec.id, confirm: true }) }, icon("trash-2"))),
     messageList([
       rec.dm ? h("li", { class: "system" }, t("dm.pending", { name: rec.label, group: rec.dm.group }))
         : rec.linkSent === false ? null : h("li", { class: "system" }, `${t("pending.notOpened", { name: rec.label })} `, resendLink(rec)),

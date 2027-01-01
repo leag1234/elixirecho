@@ -220,6 +220,11 @@ export default {
   "join.waiting": "Waiting for {name}: the chat will open as soon as {name} opens Echo. You can close this page and come back later.",
   "join.waitingApproval": "Waiting for {name} to accept your request. You can close this page and come back later.",
   "join.forget": "Remove from the list",
+  "invite.delete": "Delete invitation",
+  "invite.deleteConfirm": "Delete the invitation to {name}? Its link will stop working, and the messages waiting here are erased.",
+  "join.forgetConfirm": "Remove the invitation from {name}? You won't join this chat, and the messages waiting here are erased.",
+  "join.withdrawn": "{name} withdrew this invitation. Ask for a new link if you still want to talk.",
+  "home.withdrawnBy": "{name} withdrew the invitation",
   "join.writeWhileWaiting": "Write while you wait",
 
   // --- writing to someone ---------------------------------------------------------------------

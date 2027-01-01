@@ -97,6 +97,7 @@ step "browser → app, nothing to do" "TRANSFER OK\|TRANSFER SKIPPED" deno run -
 step "iPhone: Safari → home screen" "IOS MOVE OK\|IOS MOVE SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-ios-move.js "http://127.0.0.1:$PORT/app/"
 step "a photo from a phone" "ATTACH OK\|ATTACH SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-attach.js "http://127.0.0.1:$PORT/app/"
 step "conversations: scroll, archive, delete" "CONVLIST OK\|CONVLIST SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-convlist.js "http://127.0.0.1:$PORT/app/"
+step "deleting a waiting invitation" "INVITE DELETE OK\|INVITE DELETE SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-invite-delete.js "http://127.0.0.1:$PORT/app/"
 step "conversations: pin to the top" "PIN OK\|PIN SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-pin.js "http://127.0.0.1:$PORT/app/"
 step "who is who in a group" "GROUP MEMBER OK\|GROUP MEMBER SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-group-member.js "http://127.0.0.1:$PORT/app/"
 step "opening files, photo viewer" "OPEN FILE OK\|OPEN FILE SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-open-file.js "http://127.0.0.1:$PORT/app/"

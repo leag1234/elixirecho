@@ -2253,7 +2253,32 @@ export class Client {
     });
   }
 
-  // A request the group's admin declined: off the list.
+  // An invitation nobody answered: off the list, its link no longer works. Whoever opens it later is told
+  // (a signed hello, newer than the first): otherwise a zero-wait reply would open a conversation that
+  // nobody reads. False if the other person answered in the meantime: the conversation is then there.
+  async deleteInvite(inviteId) {
+    const rec = await this.enqueue(async () => {
+      const rec = this.invites.find((i) => i.id === inviteId);
+      if (!rec || rec.status !== "pending" || rec.convId || rec.kind === "group" || rec.shared || rec.reusable) return null;
+      this.invites = this.invites.filter((i) => i !== rec);
+      await this.save();
+      await this.resubscribe();
+      this.onChange();
+      return rec;
+    });
+    if (!rec) return false;
+    // Not waited for: the list must not stay on screen until a slow relay answers. Never across networks.
+    if (rec.kp && rec.priv && this.onNet(rec)) this.withdrawHello(rec).catch((e) => console.warn("invitation withdrawn", e));
+    return true;
+  }
+  async withdrawHello(rec) {
+    const h = JSON.stringify({ n: this.me.name, m: null, g: null, x: 1, t: Date.now() });
+    const sig = await this.signLabeled(this.cs(rec.suite).impl, decode(privateKeyPackageDecoder, rec.priv).signaturePrivateKey, "hello", `${rec.helloTag}|${h}`);
+    const spk = decode(keyPackageDecoder, rec.kp).leafNode.signaturePublicKey;
+    return this.pool.publish(signEvent({ tags: [["h", rec.helloTag]], content: await seal(rec.secret, "hello", { h, spk: b64(spk), sig }) }));
+  }
+
+  // An invitation received that leads nowhere (declined, withdrawn, or no longer wanted): off the list.
   async forgetJoin(joinId) {
     return this.enqueue(async () => {
       this.joins = this.joins.filter((j) => j.id !== joinId);
@@ -2408,6 +2433,7 @@ export class Client {
       const relays = inv.r.map(urlOfHost);
       const helloTag = await rendezvousTag(secret, "hello");
       const peekHello = this.peeks.get(helloTag)?.hello;
+      if (peekHello?.x) { this.onNotice(this.t("join.withdrawn", { name: peekHello.n })); return undefined; }
       if (peekHello?.k && !inv.bot && !botSig) {
         const zw = await this.startFromHello(inv, secret, suite, peekHello, relays, helloTag, reply);
         if (zw) return zw;
@@ -2582,13 +2608,17 @@ export class Client {
     const m = raw?.m ? cleanPayload(raw.m, Date.now()) : null;
     const w = raw?.w ? cleanPushTarget(raw.w) : null;
     const k = typeof raw?.k === "string" && raw.k.length < 60000 && !raw?.g ? raw.k : null; // the inviter's KeyPackage (zero wait)
-    const hello = { n: nameStr(raw?.n, 40) || "?", a: cleanAvatar(raw?.a), b: cleanBotInfo(raw?.b), m: m && m.text != null && !m.t ? { id: m.id, text: m.text, ts: m.ts } : null, g: raw?.g ? { name: str(raw.g.name, 60) || this.t("default.group"), ...(raw.g.ap === 1 ? { ap: 1 } : {}) } : null, w: w?.e ? w : null, k, spk: b64(spk) };
+    const hello = { n: nameStr(raw?.n, 40) || "?", a: cleanAvatar(raw?.a), b: cleanBotInfo(raw?.b), m: m && m.text != null && !m.t ? { id: m.id, text: m.text, ts: m.ts } : null, g: raw?.g ? { name: str(raw.g.name, 60) || this.t("default.group"), ...(raw.g.ap === 1 ? { ap: 1 } : {}) } : null, w: w?.e ? w : null, k, spk: b64(spk), ...(raw?.x === 1 && !raw.g ? { x: 1 } : {}) };
     // A shared group link's hello is published again (at each start, when approval changes): the newest
     // one wins, by its signed time (t, ms) or else the event's.
     hello.at = Number.isFinite(raw?.t) ? raw.t : (evt.created_at || 0) * 1000;
     const newer = (old) => !old || (old.at || 0) <= hello.at;
     if (peek && newer(peek.hello)) peek.hello = hello;
-    for (const j of joins) { if (newer(j.hello)) j.hello = hello; this.wakeInviter(j); }
+    for (const j of joins) {
+      if (newer(j.hello)) j.hello = hello;
+      if (j.hello.x) j.status = "withdrawn"; // the inviter deleted the invitation
+      else this.wakeInviter(j);
+    }
   }
 
   // Zero wait, invitee side: the inviter's KeyPackage came in the hello, signed by the key of the link.
