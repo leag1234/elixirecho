@@ -517,6 +517,20 @@ Preferences (notifications, preview, read receipts) are in the same database.
   foreground and every 6 hours (and checks `sw.js` itself); if a newer release is there, a bar offers to
   restart into it.
 
+### What's new, and messages from the project
+
+- **What's new.** `web/app/src/whatsnew.js` holds a few lines per version, in the seven languages. The app shows
+  the newest entry once after an update (`prefs.newsSeen`), never to someone who started using Echo after it, and
+  all of them under Profile and settings. `tools/changelog.js` writes `CHANGELOG.md` and the README's "What's new"
+  from the same text; the test suite fails if they differ.
+- **Notices** (`web/app/src/notice.js`): a short message to everyone who uses Echo, for what cannot wait. It is an
+  ordinary event on the default relays. Apps ask for the events of one author only, so that others cannot bury it,
+  and show it only with a valid ML-DSA-87 signature by the update key (context `echo-notice`), for 30 days at
+  most. A later one replaces it, an empty one withdraws it. Plain text in a card: no clickable link, no system
+  notification, no reading receipt. Bots do not ask for notices, and Tor mode in Tor Browser (onion relays only)
+  does not receive them. Sent with `tools/notice.js`. Asking for them tells a relay that this address uses Echo,
+  which the kind of Echo's events already tells it.
+
 ## 12. Languages
 
 All user-visible text goes through `t(key, params)` (`web/app/src/i18n.js`). English (`src/i18n/en.js`,

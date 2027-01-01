@@ -13,6 +13,19 @@ multiple devices and **bots** all work the same way.
 **[open the Elixir Echo channel](https://elixirecho.org/app/#c=AQbvoClymKeJKiZTSjQSsisOszA_Wqc-bwxhMpEtT8IxyrT6tNzt4UtcpRlU-RtquQAAAAA)**. New versions and what's coming, a few posts a month; you read,
 and nobody (not even the channel's owner) sees who follows.
 
+## What's new
+
+<!-- news -->
+**January 1, 2027**
+
+- After an update, Echo now tells you what changed.
+- The passcode screen is clearer.
+- An invitation nobody answered can be deleted: press and hold it.
+- Pinned and archived chats are the same on all your linked devices.
+
+Earlier changes: [CHANGELOG.md](CHANGELOG.md).
+<!-- /news -->
+
 ## Why this project
 
 We needed a messenger that is **very easy to use** and **very secure**. In practice, that does not

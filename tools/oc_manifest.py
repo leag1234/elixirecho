@@ -29,7 +29,13 @@ NOT_LISTED = {"sw.js", "manifest.json", "manifest.sig"}
 KEY = Path.home() / ".config" / "opencontact" / "release-ed25519.pem"
 
 
+LEFTOVERS = {".orig", ".rej", ".bak", ".swp"}  # of an editor or of patch: once shipped by mistake (December 28, 2026)
+
+
 def files():
+    left = [p.relative_to(APP).as_posix() for p in APP.rglob("*") if p.is_file() and p.suffix in LEFTOVERS]
+    if left:
+        sys.exit("leftover files in web/app, move them away first: " + ", ".join(sorted(left)))
     for p in sorted(APP.rglob("*")):
         rel = p.relative_to(APP).as_posix()
         if p.is_file() and rel not in NOT_LISTED and not rel.startswith("dev/") and not p.name.startswith(".") and p.suffix != ".md":

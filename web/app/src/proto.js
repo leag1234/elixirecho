@@ -2490,7 +2490,23 @@ export class Client {
   // makes the older messages unreadable after a few more (only the last 4 epochs' keys are kept). So while
   // relays send their history (after a start, or a connection lost for a while), it is set aside, then read
   // in the order it was sent. What is new, and what is never stored, does not wait.
+  // Messages from the project to everyone (notice.js): asked for by the app, never by bots.
+  async watchNotices() {
+    const { NOTICE_AUTHOR, readNotice } = await import("./notice.js");
+    this.noticeKeys ||= { author: NOTICE_AUTHOR };
+    this._readNotice = (evt) => readNotice(evt, Date.now(), this.noticeKeys);
+    this.notice = this.prefs.notice || null;
+    this.pool.subscribe("notice", [{ kinds: [KIND], authors: [this.noticeKeys.author], limit: 5 }]);
+  }
+  async onNoticeEvent(evt) {
+    const n = this._readNotice?.(evt);
+    if (!n || n.at <= (this.notice?.at || 0)) return; // the newest one only; an empty one withdraws the last
+    this.notice = Object.keys(n.text).length ? n : { ...n, until: 0 };
+    await this.setPrefs({ notice: this.notice });
+  }
+
   async receive(evt, { relay, sub } = {}) {
+    if (sub === "notice") return this.onNoticeEvent(evt).catch((e) => console.warn("notice", e));
     if (sub === "channel-dir") {
       try { await this.onChannelDirectoryEvent(evt); } catch (e) { console.warn("channel directory", e); }
       return;

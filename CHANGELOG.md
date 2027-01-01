@@ -1,0 +1,21 @@
+# What's new in Echo
+
+The main changes, as the app tells them after an update. The full detail is in the commits.
+
+<!-- news -->
+## January 1, 2027
+
+- After an update, Echo now tells you what changed.
+- The passcode screen is clearer.
+- An invitation nobody answered can be deleted: press and hold it.
+- Pinned and archived chats are the same on all your linked devices.
+<!-- /news -->
+
+## Before these notes
+
+- **December 31, 2026**: a one-to-one chat stays between its two people, whatever a modified app tries; channel
+  reactions and deletions that arrive early are kept; pins and archives follow on linked devices.
+- **December 30, 2026**: conversations are stored one by one, with the previous version kept, so that a sudden
+  restart no longer loses them; the waiting screen of an invitation can be left.
+- **December 29, 2026**: faster catch-up when Echo comes back to the front; icons no longer blink.
+- **December 28, 2026**: pin chats, paste or drop an image, join channels from the directory.

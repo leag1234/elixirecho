@@ -7,6 +7,7 @@ import { t, setLang, getLang, detectLang, locale, LANGS, formatLocale, hourCycle
 import { newVapid, PUSH_FORWARDERS, DIRECT_PUSH_HOSTS, newWebPushKeys, validPushEndpoint } from "./push.js";
 import { Calls, RINGTONE_NAMES, DEFAULT_RINGTONE, previewRingtone, GROUP_MAX } from "./call.js";
 import { updateSigned } from "./update-sig.js";
+import { NEWS, OFFICIAL_CHANNEL, notesIn, unseenNews } from "./whatsnew.js";
 import { parseVCards } from "./vcard.js";
 import { Scanner, echoFragment, canScan } from "./scan.js";
 import { createTransfer, markApk, cancelTransfer, transferState, takeTransfer } from "./transfer.js";
@@ -45,6 +46,7 @@ const go = (v) => {
     client?.closeChannelDirectory();
     ui.channelDirFocused = false; ui.channelDirMenu = null;
   }
+  ui.passForm = false; // the passcode form is open only while one stays on that screen
   view = v; render();
 };
 const back = (v = { name: "home" }) => h("button", { class: "back icon-btn", "aria-label": t("common.back"), onclick: () => go(v) }, icon("arrow-left"));
@@ -1946,8 +1948,10 @@ function renderHome({ archived = false } = {}) {
       client.tor ? h("span", { class: "tor-badge t-label", title: t("tor.badgeTitle") }, icon("shield"), "Tor") : null,
       empty ? null : h("button", { class: "icon-btn", "aria-label": t("search.title"), title: t("search.title"), onclick: () => { ui.searchQ = ""; go({ name: "search" }); } }, icon("search")),
       canScan() ? h("button", { class: "icon-btn", "aria-label": t("scan.title"), title: t("scan.title"), onclick: () => go({ name: "scan" }) }, icon("qr-code")) : null),
-    updateBanner(),
+    noticeCard(),
     lostBanner(),
+    updateBanner(),
+    newsCard(),
     !empty && notifSuggestion(),
     empty
       ? h("section", { class: "empty-state" },
@@ -3951,7 +3955,7 @@ const SPLIT_VIEWS = ["home", "chat", "pending", "group", "verify", "contacts", "
 const VIEWS = {
   home: renderHome, archived: renderArchived, compose: renderCompose, send: renderSend, pending: renderPending, join: renderJoin,
   newgroup: renderNewGroup, newChannel: renderNewChannel, channelDir: renderChannelDir, channelJoin: renderChannelJoin, channelInfo: renderChannelInfo, group: renderGroup, chat: renderChat, verify: renderVerify, security: renderSecurity,
-  member: renderMember, handover: renderHandOver, forward: renderForward, search: renderSearch, linknew: renderLinkNew, linkconfirm: renderLinkConfirm, scan: renderScan, handoff: renderHandoff, transferIn: renderTransferIn, appearance: renderAppearance, contactsAsk: renderContactsAsk, getApp: renderGetApp, contacts: renderContacts, person: renderPerson, write: renderWrite, botinfo: renderBotInfo, about: renderAbout,
+  news: renderNews, member: renderMember, handover: renderHandOver, forward: renderForward, search: renderSearch, linknew: renderLinkNew, linkconfirm: renderLinkConfirm, scan: renderScan, handoff: renderHandoff, transferIn: renderTransferIn, appearance: renderAppearance, contactsAsk: renderContactsAsk, getApp: renderGetApp, contacts: renderContacts, person: renderPerson, write: renderWrite, botinfo: renderBotInfo, about: renderAbout,
 };
 
 // The "Posts" tab (web/app/social/): short posts inside one's groups. Deleting that folder removes the tab.
@@ -4110,41 +4114,49 @@ function unlockScreen(store) {
   });
 }
 
+// The passcode: what it is for, then the form on demand (the warning comes before choosing one).
+function passcodeCard() {
+  const store = client.store, on = store.mode === "passcode";
+  const open = (v) => { ui.passForm = v; render(); if (v) document.getElementById("p1")?.focus(); };
+  const head = [h("p", { class: "section-title" }, t("settings.dataTitle")), h("p", {}, t(on ? "settings.dataPasscode" : "settings.dataBrowserKey"))];
+  if (!ui.passForm) return h("section", { class: "card passcode" }, ...head,
+    h("div", { class: "actions" },
+      h("button", { type: "button", class: on ? null : "primary", onclick: () => open(true) }, t(on ? "settings.changePass" : "settings.setPass")),
+      on ? h("button", { type: "button", onclick: () => { store.lock(); location.reload(); } }, t("settings.lockNow")) : null,
+      on ? h("button", { type: "button", onclick: async () => { await store.setPasscode(null); render(); } }, t("settings.removePass")) : null));
+  const field = (id) => h("input", { id, type: "password", autocomplete: "new-password", required: true });
+  const p1 = field("p1"), p2 = field("p2"), msg = h("p", { class: "warn", role: "alert", hidden: true });
+  const say = (key) => { msg.textContent = t(key); msg.hidden = false; };
+  return h("section", { class: "card passcode" }, ...head,
+    h("p", { class: "notice" }, t("settings.passForget")),
+    h("form", { onsubmit: async (e) => {
+      e.preventDefault();
+      if (p1.value.length < 6) return say("settings.passTooShort");
+      if (p1.value !== p2.value) return say("settings.passMismatch");
+      e.submitter && (e.submitter.disabled = true);
+      await store.setPasscode(p1.value);
+      open(false);
+    } },
+      h("div", {}, h("label", { for: "p1" }, t(on ? "settings.newPass" : "settings.choosePass")), p1, h("p", { class: "hint" }, t("settings.passHint"))),
+      h("div", {}, h("label", { for: "p2" }, t("settings.confirmPass")), p2, msg),
+      h("div", { class: "actions" },
+        h("button", { class: "primary", type: "submit" }, t(on ? "settings.changePass" : "settings.setPass")),
+        h("button", { type: "button", class: "text", onclick: () => open(false) }, t("common.cancel")))));
+}
+
 function renderSecurity() {
-  const store = client.store;
-  const p1 = h("input", { id: "p1", type: "password", autocomplete: "new-password", minlength: 6 });
-  const p2 = h("input", { id: "p2", type: "password", autocomplete: "new-password", minlength: 6 });
-  const msg = h("p", { class: "hint" });
   return [
     h("header", { class: "bar" }, back(), h("h1", {}, t("settings.title"))),
     profileCard(),
     installCard(),
     appearanceCard(),
     versionCard(),
+    h("section", { class: "card" }, h("button", { class: "row", onclick: () => go({ name: "news" }) }, icon("info"), t("news.title"))),
     prefsCard(),
     ringtoneCard(),
     torCard(),
     meshCard(),
-    h("section", { class: "card" },
-      h("p", { class: "section-title" }, t("settings.dataTitle")),
-      h("p", {}, store.mode === "passcode"
-        ? t("settings.dataPasscode")
-        : t("settings.dataBrowserKey")),
-      h("form", { onsubmit: async (e) => {
-        e.preventDefault();
-        if (p1.value.length < 6) { msg.textContent = t("settings.passTooShort"); return; }
-        if (p1.value !== p2.value) { msg.textContent = t("settings.passMismatch"); return; }
-        e.submitter && (e.submitter.disabled = true);
-        await store.setPasscode(p1.value);
-        go({ name: "security" });
-      } },
-        h("label", { for: "p1" }, store.mode === "passcode" ? t("settings.newPass") : t("settings.choosePass")), p1,
-        h("label", { for: "p2" }, t("settings.confirmPass")), p2, msg,
-        h("div", { class: "actions" }, h("button", { class: "primary", type: "submit" }, store.mode === "passcode" ? t("settings.changePass") : t("settings.setPass")))),
-      store.mode === "passcode" ? h("div", { class: "actions" },
-        h("button", { onclick: () => { store.lock(); location.reload(); } }, t("settings.lockNow")),
-        h("button", { onclick: async () => { await store.setPasscode(null); go({ name: "security" }); } }, t("settings.removePass"))) : null,
-      h("p", { class: "hint" }, t("settings.passHint"))),
+    passcodeCard(),
     h("section", { class: "card" },
       h("p", { class: "section-title" }, t("settings.devicesTitle")),
       client.links.length
@@ -4615,6 +4627,39 @@ function lostBanner() {
     h("span", { class: "tip-text" }, h("span", { class: "t-title-s" }, t("store.lostTitle")), h("span", { class: "t-body-s" }, t("store.lost"))),
     h("div", { class: "actions" }, h("button", { onclick: () => { lostSeen = true; render(); } }, t("common.ok"))));
 }
+// A message from the project to everyone (notice.js): signed, text only, until "OK".
+function noticeCard() {
+  const n = client?.notice;
+  if (!n || client.prefs.noticeSeen >= n.at || n.until <= Date.now()) return null;
+  return h("section", { class: "tip from-project", role: "status" },
+    h("span", { class: "tip-icon" }, icon("megaphone")),
+    h("span", { class: "tip-text" }, h("span", { class: "t-title-s" }, t("notice.title")), h("span", { class: "t-body-m" }, n.text[getLang()] || n.text.en), h("span", { class: "t-body-s muted" }, t("notice.never"))),
+    h("div", { class: "actions" }, h("button", { onclick: () => client.setPrefs({ noticeSeen: n.at }) }, t("common.ok"))));
+}
+// After an update: what changed, once (whatsnew.js). Everything is in Settings → What's new.
+function newsCard() {
+  const n = unseenNews(client.prefs.newsSeen, client.me?.created);
+  if (!n) return null;
+  return h("section", { class: "tip news" },
+    h("span", { class: "tip-icon" }, icon("info")),
+    h("span", { class: "tip-text" }, h("span", { class: "t-title-s" }, t("news.title")), h("ul", { class: "news-list t-body-s" }, notesIn(n, getLang()).map((x) => h("li", {}, x)))),
+    h("div", { class: "actions" },
+      h("button", { onclick: () => { client.setPrefs({ newsSeen: n.id }); go({ name: "news" }); } }, t("news.all")),
+      h("button", { class: "primary", onclick: () => client.setPrefs({ newsSeen: n.id }) }, t("common.ok"))));
+}
+function renderNews() {
+  const follows = client.convs.some((c) => c.kind === "channel" && !c.left && client.channelLink(c.id) === OFFICIAL_CHANNEL);
+  return [
+    h("header", { class: "bar" }, back(), h("h1", {}, t("news.title"))),
+    follows ? null : h("section", { class: "card" },
+      h("p", { class: "section-title" }, t("news.followTitle")),
+      h("p", { class: "hint" }, t("news.followText")),
+      h("button", { class: "primary", onclick: () => go({ name: "channelJoin", link: OFFICIAL_CHANNEL }) }, t("news.follow"))),
+    NEWS.map((n) => h("section", { class: "card" },
+      h("p", { class: "section-title" }, new Date(`${n.date}T12:00:00`).toLocaleDateString(formatLocale(), { year: "numeric", month: "long", day: "numeric" })),
+      h("ul", { class: "news-list" }, notesIn(n, getLang()).map((x) => h("li", {}, x))))),
+  ];
+}
 function updateBanner() {
   const u = updateInfo();
   if (!u?.info?.latest) return null;
@@ -4922,6 +4967,7 @@ async function start() {
   });
   wide.addEventListener("change", () => render());
   await client.init();
+  if (!background) client.watchNotices().catch((e) => console.warn("notices", e));
   // iOS keeps Safari and a home-screen web app in separate storage. A move travels in the saved page's
   // hash, which iOS preserves only when the manifest has no start_url. Only the Safari profile that
   // made a pending transfer may keep that hash: a link sent by someone else must never be saved as the

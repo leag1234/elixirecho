@@ -468,6 +468,13 @@ A message carries the time its sender's device gave it (needed for messages deli
 days later). A member can therefore date a message in the past: it sorts among older messages. It
 cannot pass for someone else's, and an "online only" message too old for its window is not shown.
 
+### Messages from the project
+
+The project can show a short text in every Echo app (a "notice"). It is signed with the update key, so a relay or
+the web host cannot make one. Whoever steals that key could: they could write a false warning to everyone, though
+without a clickable link, and each notice says that Echo never asks for a code, a password or money. The same
+theft would already allow worse (see below, APK updates, together with Android's key). A relay can hide a notice.
+
 ### APK updates
 
 Updates install by themselves in the background (no prompt), so two signatures guard them:
