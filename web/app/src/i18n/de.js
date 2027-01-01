@@ -599,6 +599,7 @@ export default {
   "error.linkInvalid": "Ungültiger Kopplungscode.",
   "error.fileTooBig": "Datei zu groß (max. {mb} MB in diesem Prototyp).",
   "error.uploadFailed": "Kein Dateiserver hat den Upload angenommen ({details}).",
+  "error.uploadOffline": "Nicht gesendet: keine Verbindung zu den Dateiservern. Prüfe das Netz und versuche es erneut.",
   "error.downloadFailed": "Datei nicht gefunden oder manipuliert ({details}).",
   "error.wrongPasscode": "Falscher Sperrcode.",
   "error.locked": "Speicher gesperrt",

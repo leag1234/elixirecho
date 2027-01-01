@@ -598,6 +598,7 @@ export default {
   "error.linkInvalid": "配对码无效。",
   "error.fileTooBig": "文件过大（此原型版本上限为 {mb} MB）。",
   "error.uploadFailed": "没有文件服务器接受上传（{details}）。",
+  "error.uploadOffline": "未发送：无法连接文件服务器。请检查网络后重试。",
   "error.downloadFailed": "文件未找到或已被篡改（{details}）。",
   "error.wrongPasscode": "密码错误。",
   "error.locked": "存储已锁定",

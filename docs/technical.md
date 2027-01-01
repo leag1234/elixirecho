@@ -11,7 +11,7 @@ Security choices and their limits are discussed in [security.md](security.md).
  ┌──────────────────────────────┐
  │ main.js   interface          │
  │ proto.js  protocol, MLS      │──── WebSocket ───▶  Nostr relays (six public ones by default)
- │ media.js  encrypted files    │──── HTTPS ───────▶  Blossom servers (nostr.download, blossom.yakihonne.com)
+ │ media.js  encrypted files    │──── HTTPS ───────▶  Blossom servers (nostr.download, blossom.data.haus, blossom.ditto.pub)
  │ store.js  encrypted storage  │
  │ nostr.js  transport (≈150 l.)│
  └──────────────────────────────┘
@@ -417,7 +417,8 @@ sends them at the chosen time, or as soon as it is open again. **Voice messages*
 
 - Each file is encrypted with an AES-256-GCM key drawn for it alone, then uploaded (throwaway Nostr
   signature, BUD-01/02) to the Blossom servers; sending does not wait for the slowest server
-  (3 s after the first one that accepts).
+  (3 s after the first one that accepts). Up to 1 MB: two copies, and a server that fails or refuses is
+  replaced by the next of the list; above: one copy. `tools/file-servers.js` checks that each still accepts.
 - The MLS message carries `{x: sha256 of the ciphertext, k, iv, urls, size, name, mime, w, h, thumb}`; URLs
   are limited to known servers, the MIME type to a list (never SVG), the thumbnail to `data:image/jpeg`.
 - On download: reading bounded to the announced size, SHA-256 check, then decryption.

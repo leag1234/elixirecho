@@ -599,6 +599,7 @@ export default {
   "error.linkInvalid": "Ongeldige koppelcode.",
   "error.fileTooBig": "Bestand te groot (max. {mb} MB in dit prototype).",
   "error.uploadFailed": "Geen enkele bestandsserver heeft de upload geaccepteerd ({details}).",
+  "error.uploadOffline": "Niet verzonden: geen verbinding met de bestandsservers. Controleer het netwerk en probeer het opnieuw.",
   "error.downloadFailed": "Bestand niet gevonden of gemanipuleerd ({details}).",
   "error.wrongPasscode": "Verkeerde toegangscode.",
   "error.locked": "Opslag vergrendeld",

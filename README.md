@@ -18,10 +18,8 @@ and nobody (not even the channel's owner) sees who follows.
 <!-- news -->
 **January 1, 2027**
 
-- After an update, Echo now tells you what changed.
-- The passcode screen is clearer.
-- An invitation nobody answered can be deleted: press and hold it.
-- Pinned and archived chats are the same on all your linked devices.
+- Photos and files have new servers: one of the two had begun to refuse them.
+- No more alert about file servers when Echo opens without a network.
 
 Earlier changes: [CHANGELOG.md](CHANGELOG.md).
 <!-- /news -->

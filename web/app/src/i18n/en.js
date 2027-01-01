@@ -607,6 +607,7 @@ export default {
   "error.linkInvalid": "Invalid pairing code.",
   "error.fileTooBig": "File too large (max {mb} MB in this prototype).",
   "error.uploadFailed": "No file server accepted the upload ({details}).",
+  "error.uploadOffline": "Not sent: no connection to the file servers. Check the network, then try again.",
   "error.downloadFailed": "File not found or tampered with ({details}).",
   "error.wrongPasscode": "Wrong passcode.",
   "error.locked": "Storage locked",

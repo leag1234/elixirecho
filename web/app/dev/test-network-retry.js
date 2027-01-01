@@ -47,12 +47,31 @@ try {
   t0 = Date.now();
   err = await encryptAndUpload(voice).then(() => null, (e) => e);
   const took = Date.now() - t0;
-  check(err?.key === "error.uploadFailed" && /network|connect|refused|fail/i.test(err.message) && took >= 5500 && took < 8000, `no network at all: the error after ${took} ms (${err?.message.slice(0, 90)})`);
+  check(err?.key === "error.uploadOffline" && /network|connect|refused|fail/i.test(err.message) && took >= 5500 && took < 8000, `no network at all: the error after ${took} ms (${err?.message.slice(0, 90)})`);
   UPLOAD_RETRY.ms = ms;
   check(UPLOAD_RETRY.ms === 45000, "45 s in the app");
   t0 = Date.now();
   err = await encryptAndUpload(voice, {}, { retryMs: 0 }).then(() => null, (e) => e);
   check(err && Date.now() - t0 < 1500, "retryMs: 0 fails at once (big events, made in the queue)");
+
+  // 3b. One server refuses (it changed its rules): the next one of the list takes its copy, so there are still two.
+  BLOSSOM_SERVERS.push("http://127.0.0.1:9424");
+  for (const size of [20000, 1_200_000]) {
+    const a = blossom(ports[0]), b = blossom(ports[1], true), c = blossom(9424);
+    const m = await encryptAndUpload(new Uint8Array(size));
+    const at = m.urls.map((u) => new URL(u).port).sort().join();
+    check(at === (size > 1048576 ? "9421" : "9421,9424"), `${size} bytes, the second server refuses: stored at ${at}`);
+    await a.shutdown(); await b.shutdown(); await c.shutdown();
+  }
+  {
+    const a = blossom(ports[0], true), b = blossom(ports[1], true), c = blossom(9424);
+    for (const size of [20000, 1_200_000]) {
+      const m = await encryptAndUpload(new Uint8Array(size));
+      check(m.urls.length === 1 && m.urls[0].includes(":9424/"), `${size} bytes, two servers refuse: the third has it`);
+    }
+    await a.shutdown(); await b.shutdown(); await c.shutdown();
+  }
+  BLOSSOM_SERVERS.pop();
 
   // 4. A relay connection that hangs (the server takes the TCP connection and never answers).
   const held = [];

@@ -42,7 +42,7 @@ const cleanPushTargets = (t) => {
 const netOk = (acks) => (acks || []).some((a) => a.ok && !String(a.relay || "").startsWith("mesh:"));
 import { POST_KINDS, cleanPostPayload, cleanArchivedPosts, postMethods } from "./posts.js";
 import { channelMethods } from "./channels.js";
-import { encryptAndUpload, downloadAndDecrypt, BLOSSOM_SERVERS, MAX_FILE_BYTES } from "./media.js";
+import { encryptAndUpload, downloadAndDecrypt, BLOSSOM_SERVERS, OLD_SERVERS, MAX_FILE_BYTES } from "./media.js";
 import { cleanPushTarget, sendWake } from "./push.js";
 
 // A conversation's MLS suite is fixed when it is created (it is part of the MLS group context, saved
@@ -248,7 +248,7 @@ export function cleanFile(f) {
   return {
     x: f.x, k: f.k.slice(0, 64), iv: f.iv.slice(0, 24),
     // Only known file servers: no tracking or attacker URL is ever fetched.
-    urls: Array.isArray(f.urls) ? f.urls.filter((u) => typeof u === "string" && BLOSSOM_SERVERS.some((s) => u.startsWith(`${s}/`))).slice(0, 4) : [],
+    urls: Array.isArray(f.urls) ? f.urls.filter((u) => typeof u === "string" && [...BLOSSOM_SERVERS, ...OLD_SERVERS].some((s) => u.startsWith(`${s}/`))).slice(0, 4) : [],
     size: num(f.size, MAX_FILE_BYTES) ?? 0,
     name: (nameStr(f.name, 120) || tr("default.file")).replace(/[\\/\0]/g, "_"),
     mime: MIMES.includes(f.mime) ? f.mime : "application/octet-stream",
@@ -1547,16 +1547,26 @@ export class Client {
   // The phone's address book, for the devices linked to it (a computer's browser cannot read contacts):
   // uploaded encrypted with a fresh key that only travels in the link's channel, like the history. Sent
   // again to a device only when it changed (link.bookSig). list: [{ name, tels, emails }].
+  // Nobody asked for it: the upload stays out of the queue (messages do not wait for it), and a failure is
+  // silent (no network yet when Echo opens): it goes the next time Echo comes back to the front.
+  // One at a time, the latest list.
   async sendBook(list) {
-    return this.enqueue(async () => {
-      const links = this.links.filter((l) => l.key && l.confirmed && !l.handoff);
-      if (!links.length || !Array.isArray(list)) return;
-      const bytes = te.encode(JSON.stringify({ v: 1, book: list }));
-      const sig = hex(await sha256(bytes)).slice(0, 16);
-      const due = links.filter((l) => l.bookSig !== sig);
-      if (!due.length) return;
-      const meta = await encryptAndUpload(bytes, { name: "contacts", mime: "application/octet-stream" });
-      for (const l of due) {
+    if (!Array.isArray(list)) return;
+    this.bookNext = list;
+    return this.bookTask ||= (async () => {
+      try {
+        while (this.bookNext) { const l = this.bookNext; this.bookNext = null; await this._sendBook(l); }
+      } catch (e) { console.warn("contacts to the linked devices", e); } finally { this.bookTask = null; }
+    })();
+  }
+  async _sendBook(list) {
+    const dueFor = (sig) => this.links.filter((l) => l.key && l.confirmed && !l.handoff && l.bookSig !== sig);
+    const bytes = te.encode(JSON.stringify({ v: 1, book: list }));
+    const sig = hex(await sha256(bytes)).slice(0, 16);
+    if (!dueFor(sig).length) return;
+    const meta = await this.uploadFile(bytes, { name: "contacts", mime: "application/octet-stream" });
+    await this.enqueue(async () => {
+      for (const l of dueFor(sig)) { // as they are now: one may have been unlinked meanwhile
         const res = await this.publishLink(l, { t: "book", a: meta, n: list.length });
         if (res?.some((r) => r.ok)) l.bookSig = sig;
       }

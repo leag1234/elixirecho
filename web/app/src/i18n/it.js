@@ -599,6 +599,7 @@ export default {
   "error.linkInvalid": "Codice di abbinamento non valido.",
   "error.fileTooBig": "File troppo grande (max {mb} MB in questo prototipo).",
   "error.uploadFailed": "Nessun server di file ha accettato il caricamento ({details}).",
+  "error.uploadOffline": "Non inviato: nessuna connessione ai server di file. Controlla la rete e riprova.",
   "error.downloadFailed": "File non trovato o alterato ({details}).",
   "error.wrongPasscode": "Codice di sblocco errato.",
   "error.locked": "Archivio bloccato",

@@ -3,6 +3,18 @@
 // Newest first. One entry per version worth a word: 2 to 4 short lines, in the seven languages. `id` grows by one.
 export const NEWS = [
   {
+    id: 2, date: "2027-01-01",
+    notes: {
+      en: ["Photos and files have new servers: one of the two had begun to refuse them.", "No more alert about file servers when Echo opens without a network."],
+      fr: ["Photos et fichiers ont de nouveaux serveurs : l'un des deux s'était mis à les refuser.", "Plus d'alerte sur les serveurs de fichiers quand Echo s'ouvre sans réseau."],
+      de: ["Neue Server für Fotos und Dateien: Einer der beiden nahm sie nicht mehr an.", "Keine Meldung mehr über Dateiserver, wenn Echo ohne Netz startet."],
+      nl: ["Nieuwe servers voor foto's en bestanden: een van de twee weigerde ze.", "Geen melding meer over bestandsservers als Echo zonder netwerk opent."],
+      es: ["Nuevos servidores para fotos y archivos: uno de los dos había empezado a rechazarlos.", "Ya no aparece una alerta sobre los servidores de archivos al abrir Echo sin red."],
+      it: ["Nuovi server per foto e file: uno dei due aveva iniziato a rifiutarli.", "Nessun avviso sui server di file quando Echo si apre senza rete."],
+      zh: ["照片和文件改用新的服务器：原来两台中的一台开始拒收。", "无网络时打开 Echo，不再弹出文件服务器的提示。"],
+    },
+  },
+  {
     id: 1, date: "2027-01-01",
     notes: {
       en: ["After an update, Echo now tells you what changed.", "The passcode screen is clearer.", "An invitation nobody answered can be deleted: press and hold it.", "Pinned and archived chats are the same on all your linked devices."],

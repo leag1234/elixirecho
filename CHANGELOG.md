@@ -5,6 +5,11 @@ The main changes, as the app tells them after an update. The full detail is in t
 <!-- news -->
 ## January 1, 2027
 
+- Photos and files have new servers: one of the two had begun to refuse them.
+- No more alert about file servers when Echo opens without a network.
+
+## January 1, 2027
+
 - After an update, Echo now tells you what changed.
 - The passcode screen is clearer.
 - An invitation nobody answered can be deleted: press and hold it.

@@ -141,7 +141,7 @@ messages  <────────────────>  [h=conversation ta
 | First message read by the recipient before accepting (December 6) | ~0.1 s after opening the link |
 | Reply written before establishment + Alice's pending messages | all delivered, in order |
 | 3-person group (one contact via the existing conversation, one via link) | identical members and codes for all 3, messages delivered to all |
-| Public Blossom servers accepting an anonymous, opaque upload from a browser | 2 out of 14 (nostr.download, blossom.yakihonne.com); up to 5 MB tested |
+| Public Blossom servers accepting an anonymous, opaque upload from a browser | 6 out of 25 on 1 Jan 2027, three used (nostr.download, blossom.data.haus, blossom.ditto.pub); up to 4 MB tested, 20 MB announced as accepted |
 | 60 KB file in a 3-person group | uploaded to 2 servers in 2.2 s, read back identical by the other 2 members; wrong key refused |
 | 3000×2000 photo (816 KB) | scaled down to 1600×1067, displayed at the recipient in ~2 s |
 | SMS invitation "message" / "group" | 293 / 292 characters, 2 SMS each (localhost URL) |

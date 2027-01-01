@@ -28,7 +28,7 @@ flowchart LR
 
   relays[("Nostr relays<br/>6 public, or 2 onion in Tor mode")]
   mesh[("Nearby Echo phones<br/>Bluetooth, experimental, off by default")]
-  blossom[("Blossom file servers<br/>nostr.download, blossom.yakihonne.com")]
+  blossom[("Blossom file servers<br/>nostr.download, blossom.data.haus, blossom.ditto.pub")]
   pushsvc["Push services<br/>Google, Apple, Mozilla<br/>UnifiedPush: ntfy.sh, push.murena.com"]
   stun["STUN servers<br/>2 drawn per call from 8 in Europe"]
   carrier["SMS / email / other messenger<br/>(carries the invite link)"]

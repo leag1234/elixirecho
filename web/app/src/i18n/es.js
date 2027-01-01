@@ -599,6 +599,7 @@ export default {
   "error.linkInvalid": "Código de vinculación no válido.",
   "error.fileTooBig": "Archivo demasiado grande (máx. {mb} MB en este prototipo).",
   "error.uploadFailed": "Ningún servidor de archivos aceptó la subida ({details}).",
+  "error.uploadOffline": "No enviado: sin conexión con los servidores de archivos. Comprueba la red e inténtalo de nuevo.",
   "error.downloadFailed": "Archivo no encontrado o alterado ({details}).",
   "error.wrongPasscode": "Código de acceso incorrecto.",
   "error.locked": "Almacenamiento bloqueado",

@@ -62,10 +62,14 @@ it do. Messages of strict conversations are never stored at all (ephemeral event
 | Server | Host | Where |
 |---|---|---|
 | nostr.download | LNVPS | Dublin, **Ireland (EU)** |
-| blossom.yakihonne.com | Vultr | **Singapore (outside the EU)** |
+| blossom.data.haus | Hetzner | Falkenstein, **Germany (EU)** |
+| blossom.ditto.pub (spare) | DigitalOcean | **United States (outside the EU)** |
 
-A small file is copied to both; a large one (a video) to the first that accepts it. Retention: about 30
-days requested, not guaranteed. Only these two servers currently accept anonymous uploads (no account).
+A small file is copied to the first two, and to the third only if one of them fails; a large one (a video)
+goes to the first that accepts it. Retention: about 30 days requested, not guaranteed. Few public servers
+accept encrypted files without an account: six of 25 tried on 1 January 2027. Until then the second one was
+blossom.yakihonne.com (Singapore), which now refuses encrypted files: nothing is sent there any more, but
+older messages may still be read from it.
 
 ### Calls
 

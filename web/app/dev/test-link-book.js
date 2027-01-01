@@ -40,9 +40,24 @@ try {
   await phone.sendBook([...book, { name: "Zoé", tels: ["0798765432"], emails: [] }]);
   await until(() => books.length === 2, "the changed contacts");
   check(books[1].list.length === 2, "changed: sent again");
+  // No network when Echo opens: nothing is shown (nobody sent anything), messages do not wait, and it goes next time.
+  const notes = []; const say = phone.onNotice; phone.onNotice = (m) => notes.push(m);
+  const upload = phone.uploadFile; let held;
+  phone.uploadFile = () => new Promise((_, no) => { held = () => no(new Error("network error")); });
+  const more = [...book, { name: "Zoé", tels: ["0798765432"], emails: [] }, { name: "Ali", tels: ["0611111111"], emails: [] }];
+  const failing = phone.sendBook(more);
+  await until(() => held, "the upload begins");
+  const tq = Date.now(); await phone.enqueue(() => 1);
+  check(Date.now() - tq < 1000, `other work goes on meanwhile (${Date.now() - tq} ms)`);
+  held(); await failing;
+  check(notes.length === 0 && books.length === 2, "failed: no alert");
+  phone.uploadFile = upload; phone.onNotice = say;
+  await phone.sendBook(more);
+  await until(() => books.length === 3, "the contacts, next time");
+  check(books[2].list.length === 3, "sent the next time");
   await phone.unlink(link.id);
-  await until(() => books.length === 3, "told to drop them");
-  check(books[2].list === null, "unlinked: the computer is told to drop them");
+  await until(() => books.length === 4, "told to drop them");
+  check(books[3].list === null, "unlinked: the computer is told to drop them");
   console.log("\nLINK BOOK OK");
   Deno.exit(0);
 } catch (e) {

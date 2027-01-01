@@ -78,7 +78,7 @@ try {
   // tap to try again" sends it again for real, showing how far it got.
   const big = await Deno.makeTempFile({ suffix: ".bin" });
   Deno.writeFileSync(big, new Uint8Array(1_200_000).map((_, i) => (i * 7919 + Date.now()) & 255));
-  await send("Fetch.enable", { patterns: [{ urlPattern: "*nostr.download*" }, { urlPattern: "*yakihonne*" }] });
+  await send("Fetch.enable", { patterns: [{ urlPattern: "*nostr.download*" }, { urlPattern: "*blossom.*" }] });
   blockFiles = true;
   choosers.length = 0;
   await ev(`document.querySelector("button.attach").click(), 1`);

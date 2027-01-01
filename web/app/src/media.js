@@ -6,10 +6,15 @@
 // Blobs are content-addressed: any server holding the same SHA-256 can serve it.
 import { signEvent } from "./nostr.js";
 
-// Measured 6 Dec 2026: the only 2 of 14 public servers accepting anonymous, opaque uploads from a browser.
 // Errors shown to the user: English message, plus a translation key the app uses (main.js errText).
 const keyedError = (message, key, params) => Object.assign(new Error(message), { key, params });
-export const BLOSSOM_SERVERS = ["https://nostr.download", "https://blossom.yakihonne.com"];
+// Public servers that take an anonymous, opaque upload from a browser (measured 1 Jan 2027, 25 servers tried;
+// tools/file-servers.js measures again). In order: a small file goes to the first COPIES, the next ones
+// replace those that fail. The first one is known by every version of Echo: keep it first while it works.
+export const BLOSSOM_SERVERS = ["https://nostr.download", "https://blossom.data.haus", "https://blossom.ditto.pub"];
+// No longer used for uploads (yakihonne refuses encrypted files since the end of 2026), still read: older messages point there.
+export const OLD_SERVERS = ["https://blossom.yakihonne.com"];
+const COPIES = 2;
 export const MAX_FILE_BYTES = 20 * 1024 * 1024;
 
 const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
@@ -38,19 +43,19 @@ function uploadTo(server, body, x, onProgress) {
     const timer = setTimeout(() => ctl.abort(), STALL_MS + body.length / 20); // ≥ 20 kB/s
     return fetch(`${server}/upload`, { method: "PUT", body, signal: ctl.signal, referrerPolicy: "no-referrer", credentials: "omit", headers: { Authorization: authHeader(x), "Content-Type": "application/octet-stream" } })
       .then(async (res) => done(res.status, await res.text(), res.headers.get("X-Reason")))
-      .catch((e) => { throw e.name === "AbortError" ? new Error(`${host(server)}: too slow`) : e; })
+      .catch((e) => { throw e.name === "AbortError" ? Object.assign(new Error(`${host(server)}: too slow`), { net: true }) : e.name === "TypeError" ? Object.assign(e, { net: true }) : e; })
       .finally(() => clearTimeout(timer));
   }
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     let stall;
-    const watch = () => { clearTimeout(stall); stall = setTimeout(() => { xhr.abort(); reject(new Error(`${host(server)}: stalled`)); }, STALL_MS); };
+    const watch = () => { clearTimeout(stall); stall = setTimeout(() => { xhr.abort(); reject(Object.assign(new Error(`${host(server)}: stalled`), { net: true })); }, STALL_MS); };
     xhr.open("PUT", `${server}/upload`);
     xhr.setRequestHeader("Authorization", authHeader(x));
     xhr.setRequestHeader("Content-Type", "application/octet-stream");
     xhr.upload.onprogress = (e) => { watch(); onProgress?.(e.loaded, e.total || body.length); };
     xhr.onload = () => { clearTimeout(stall); try { resolve(done(xhr.status, xhr.responseText, xhr.getResponseHeader("X-Reason"))); } catch (e) { reject(e); } };
-    xhr.onerror = () => { clearTimeout(stall); reject(new Error(`${host(server)}: network error`)); };
+    xhr.onerror = () => { clearTimeout(stall); reject(Object.assign(new Error(`${host(server)}: network error`), { net: true })); };
     watch();
     xhr.send(body);
   });
@@ -59,7 +64,7 @@ function uploadTo(server, body, x, onProgress) {
 // Returns the metadata to put in the MLS message. Throws if no server took the file.
 // The network often comes back a few seconds late (Echo back to the front, a switch between Wi-Fi and mobile
 // data): what failed for that reason is tried again, for retryMs from the start, before the error shows.
-// A server's refusal (4xx) is not tried again.
+// A server's refusal (4xx) is not tried again. Every server out of reach: it is the connection, and said so.
 const BIG = 1024 * 1024;
 export const UPLOAD_RETRY = { ms: 45000, waits: [2000, 5000, 10000, 15000] };
 export async function encryptAndUpload(bytes, info = {}, { onProgress, retryMs = UPLOAD_RETRY.ms } = {}) {
@@ -79,6 +84,13 @@ export async function encryptAndUpload(bytes, info = {}, { onProgress, retryMs =
     }
   }
 }
+function uploadError(errors) {
+  const details = errors.map((e) => e.message).join("; ");
+  const e = errors.every((x) => x.net)
+    ? keyedError(`Not sent: no connection to the file servers (${details}).`, "error.uploadOffline", { details })
+    : keyedError(`No file server accepted the upload (${details}).`, "error.uploadFailed", { details });
+  return Object.assign(e, { final: errors.every((x) => x.final) });
+}
 async function encryptAndUploadOnce(bytes, { name, mime, w, h, thumb, dur, voice } = {}, { onProgress } = {}) {
   if (bytes.length > MAX_FILE_BYTES) throw keyedError(`File too large (max ${MAX_FILE_BYTES / 1048576} MB).`, "error.fileTooBig", { mb: MAX_FILE_BYTES / 1048576 });
   const key = crypto.getRandomValues(new Uint8Array(32));
@@ -94,24 +106,24 @@ async function encryptAndUploadOnce(bytes, { name, mime, w, h, thumb, dur, voice
     for (const s of BLOSSOM_SERVERS) {
       try { return meta([await uploadTo(s, ct, x, onProgress)]); } catch (e) { errors.push(e); onProgress?.(0, ct.length); }
     }
-    const details = errors.map((e) => e.message).join("; ");
-    throw Object.assign(keyedError(`No file server accepted the upload (${details}).`, "error.uploadFailed", { details }), { final: errors.every((e) => e.final) });
+    throw uploadError(errors);
   }
-  // A small one: copies on every server for redundancy, but do not wait for a slow one: as soon as one
-  // server has the file, give the others 3 more seconds. Blobs are content-addressed, so a late copy still serves.
-  const results = BLOSSOM_SERVERS.map(() => ({ status: "pending" }));
-  const uploads = BLOSSOM_SERVERS.map((s, i) => uploadTo(s, ct, x, i === 0 ? onProgress : null).then(
-    (value) => { results[i] = { status: "fulfilled", value }; },
-    (reason) => { results[i] = { status: "rejected", reason }; }));
-  const all = Promise.all(uploads);
-  const first = new Promise((resolve) => uploads.forEach((u, i) => u.then(() => results[i].status === "fulfilled" && resolve())));
+  // A small one: COPIES copies, each at the next server of the list when one fails, but do not wait for a slow
+  // one: as soon as one server has the file, give the others 3 more seconds. Blobs are content-addressed, so
+  // a late copy still serves.
+  const urls = [], errors = [];
+  let next = 0, stored;
+  const first = new Promise((resolve) => { stored = resolve; });
+  const copy = async (report) => {
+    while (next < BLOSSOM_SERVERS.length) {
+      const s = BLOSSOM_SERVERS[next++];
+      try { urls.push(await uploadTo(s, ct, x, report)); stored(); return; } catch (e) { errors.push(e); }
+    }
+  };
+  const all = Promise.all(Array.from({ length: COPIES }, (_, i) => copy(i === 0 ? onProgress : null)));
   await Promise.race([all, first.then(() => Promise.race([all, new Promise((r) => setTimeout(r, 3000))]))]);
-  const urls = results.filter((r) => r.status === "fulfilled").map((r) => r.value);
-  if (!urls.length) {
-    const details = results.map((r) => r.reason?.message || "timeout").join("; ");
-    throw Object.assign(keyedError(`No file server accepted the upload (${details}).`, "error.uploadFailed", { details }), { final: results.every((r) => r.reason?.final) });
-  }
-  return meta(urls);
+  if (!urls.length) throw uploadError(errors);
+  return meta([...urls]);
 }
 
 // Never read more than announced: a server cannot make us download an unbounded body.
@@ -134,7 +146,7 @@ async function readCapped(res, max) {
 
 // Fetches from the listed URLs, then from known servers by hash; checks the hash before decrypting.
 export async function downloadAndDecrypt(meta) {
-  const candidates = [...new Set([...(meta.urls || []), ...BLOSSOM_SERVERS.map((s) => `${s}/${meta.x}`)])];
+  const candidates = [...new Set([...(meta.urls || []), ...[...BLOSSOM_SERVERS, ...OLD_SERVERS].map((s) => `${s}/${meta.x}`)])];
   let lastErr;
   for (const url of candidates) {
     try {

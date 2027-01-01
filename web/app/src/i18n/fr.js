@@ -598,6 +598,7 @@ export default {
   "error.linkInvalid": "Code de liaison invalide.",
   "error.fileTooBig": "Fichier trop gros (max {mb} Mo pour ce prototype).",
   "error.uploadFailed": "Aucun serveur de fichiers n'a accepté l'envoi ({details}).",
+  "error.uploadOffline": "Pas envoyé : aucune connexion aux serveurs de fichiers. Vérifiez le réseau, puis réessayez.",
   "error.downloadFailed": "Fichier introuvable ou altéré ({details}).",
   "error.wrongPasscode": "Code incorrect.",
   "error.locked": "Stockage verrouillé",
