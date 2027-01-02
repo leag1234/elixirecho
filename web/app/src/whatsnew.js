@@ -3,6 +3,18 @@
 // Newest first. One entry per version worth a word: 2 to 4 short lines, in the seven languages. `id` grows by one.
 export const NEWS = [
   {
+    id: 5, date: "2027-01-02",
+    notes: {
+      en: ["Information channels: a post by a newly named moderator is no longer lost when it arrives too early."],
+      fr: ["Canaux d'information : la publication d'un modérateur tout juste nommé ne se perd plus si elle arrive trop tôt."],
+      de: ["Informationskanäle: Ein Beitrag eines gerade ernannten Moderators geht nicht mehr verloren, wenn er zu früh ankommt."],
+      nl: ["Informatiekanalen: een bericht van een pas benoemde moderator gaat niet meer verloren als het te vroeg aankomt."],
+      es: ["Canales de información: la publicación de un moderador recién nombrado ya no se pierde si llega demasiado pronto."],
+      it: ["Canali informativi: il post di un moderatore appena nominato non va più perso se arriva troppo presto."],
+      zh: ["信息频道：刚被任命的主持人发布的内容即使提前到达，也不会再丢失。"],
+    },
+  },
+  {
     id: 4, date: "2027-01-02",
     notes: {
       en: ["On a phone, Enter starts a new line; the button sends. On a computer, Enter still sends.", "The keyboard stays open after a message is sent."],

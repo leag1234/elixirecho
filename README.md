@@ -18,8 +18,7 @@ and nobody (not even the channel's owner) sees who follows.
 <!-- news -->
 **January 2, 2027**
 
-- On a phone, Enter starts a new line; the button sends. On a computer, Enter still sends.
-- The keyboard stays open after a message is sent.
+- Information channels: a post by a newly named moderator is no longer lost when it arrives too early.
 
 Earlier changes: [CHANGELOG.md](CHANGELOG.md).
 <!-- /news -->

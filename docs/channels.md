@@ -75,6 +75,9 @@ Inside the sealed content, posts, deletes, rosters, rotations, transfers, and cl
 ML-DSA channel signing keys. Readers accept only the current owner and current moderators. Reactions use a
 random per-channel key and are shown only as counts, never with names.
 
+A post or a delete signed by a key that is not (yet) the owner's or a moderator's is not shown. It waits on the
+device for a day at most (50 in all, 10 per key), in case the event that names its author arrives after it.
+
 ## Subscribers
 
 The owner and moderators see how many people are in the channel: "N subscribers" in the channel's info

@@ -23,6 +23,14 @@ try {
     await until(() => direct(a, b.me.name) && direct(b, a.me.name), `direct ${a.me.name}-${b.me.name}`);
   };
 
+  // What reaches Carol, in order: given again below in another one.
+  const wire = [], take = carol.onChannelEvent.bind(carol);
+  for (const k of ["_onChannelInfo", "_onChannelRoster", "_onChannelPost", "_onChannelDelete"]) {
+    const real = carol[k].bind(carol);
+    carol[k] = (c, m) => { const w = wire.at(-1); if (w && !w.t) Object.assign(w, { t: m.t, text: m.text, to: m.to, key: m.key }); return real(c, m); };
+  }
+  carol.onChannelEvent = (c, evt, o) => { if (c.kind === "channel" && !c.replay) wire.push({ evt }); return take(c, evt, o); };
+
   const channel = await alice.createChannel("Storm notices");
   const oldLink = alice.channelLink(channel.id);
   check(oldLink.length >= 53 && oldLink.length <= 120, `a short invite link (${oldLink.length} chars)`);
@@ -119,6 +127,43 @@ try {
   await until(() => cAlice.mods.length === 1 && ch(dave).role === "moderator", "the moderator is named and can read");
   await dave.publishChannelPost(ch(dave).id, { text: "Road closed" });
   await until(() => ch(bob).posts.some((p) => p.text === "Road closed" && p.author === "Dave"), "the moderator posts");
+
+  // The same events with the moderator's post before the one that names them (relays keep no order within a
+  // second): the post waits, across a restart too, then shows. A post from someone never named does not.
+  {
+    await until(() => wire.some((w) => w.text === "Road closed") && wire.some((w) => w.t === "roster"), "the events are recorded");
+    const road = wire.find((w) => w.text === "Road closed"), roster = wire.find((w) => w.t === "roster"), info = wire.findLast((w) => w.t === "info");
+    const before = () => ({ ...ch(carol), replay: true, mods: [], rosters: { 0: { owner: ch(carol).owner, mods: [] } }, posts: [], infoAt: 0, held: undefined, early: undefined, unread: 0 });
+    for (const [what, named] of [["roster", roster], ["info", info]]) {
+      let late = before();
+      await carol.onChannelEvent(late, road.evt); await carol.onChannelEvent(late, road.evt);
+      check(!late.posts.length && late.held?.length === 1, `a post from someone not named yet waits, unseen (then ${what})`);
+      late = carol.loadStoredChannel(JSON.parse(JSON.stringify(carol.serializeChannel(late)))); late.replay = true;
+      await carol.onChannelEvent(late, named.evt);
+      check(late.posts.length === 1 && late.posts[0].text === "Road closed" && late.posts[0].author === "Dave" && late.unread === 1 && !late.held.length, `it shows once they are named (${what})`);
+      await carol.onChannelEvent(late, road.evt);
+      check(late.posts.length === 1, "and only once");
+    }
+    // A delete by the same moderator, received before the naming too: the post does not come back.
+    const seal = async (type, key, data) => { let evt; const c = { ...ch(carol), signKey: key }, real = carol.pool.publishAny; carol.pool.publishAny = async (e) => { evt = e; }; try { await carol._publishChannel(c, type, await carol._channelSign(type, c, data)); } finally { carol.pool.publishAny = real; } return evt; };
+    const b64 = (x) => btoa(String.fromCharCode(...x)), dk = ch(dave).signKey, dpk = b64(dk.publicKey);
+    const gone = await seal("delete", dk, { to: ch(carol).posts.find((p) => p.text === "Road closed").id, author: dpk, key: dpk });
+    let late = before();
+    for (const e of [gone, road.evt, roster.evt]) await carol.onChannelEvent(late, e);
+    check(late.posts.length === 1 && late.posts[0].deleted && !late.held.length, "a delete that waited too is applied");
+    // Strangers: never shown, and they cannot fill the device. A wrong signature is not even kept.
+    late = before();
+    const sk = await carol.cs(PQ_CIPHERSUITE).impl.signature.keygen(), spk = b64(sk.publicKey);
+    for (let i = 0; i < 12; i++) await carol.onChannelEvent(late, await seal("post", sk, { text: `spam ${i}`, author: spk, key: spk }));
+    check(late.held.length === 10, "ten at most wait for one person");
+    await carol.onChannelEvent(late, await seal("post", sk, { text: "I am Dave", author: dpk, key: dpk }));
+    check(late.held.length === 10, "a post that borrows the moderator's key is dropped");
+    await carol.onChannelEvent(late, roster.evt); await carol.onChannelEvent(late, info.evt);
+    check(!late.posts.length, "someone never named is never shown");
+    late.held.forEach((x) => { x.at -= 2 * 86400000; });
+    await carol.onChannelEvent(late, roster.evt);
+    check(!late.held.length, "after a day, what waited is forgotten");
+  }
 
   const news = await dave.createGroupConv("News", { pq: false });
   const no = await dave.publishPost(news.id, { type: "news", text: "Private note" });

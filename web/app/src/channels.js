@@ -30,6 +30,8 @@ const MAX_SEEN_IDS = 50, MAX_VIEWERS = 5000, SEEN_EVERY_MS = 10000;
 // A reaction or a deletion that comes before its post (relays send the newest first, some only their last
 // 100 events) waits for it: at most this many posts waited for, and answers for each.
 const MAX_EARLY_POSTS = 200, MAX_EARLY_REACTIONS = 5000;
+// Posts and deletes signed by someone not known (yet) as the owner or a moderator: how many wait, and how long.
+const MAX_HELD = 50, MAX_HELD_PER_KEY = 10, HELD_MS = 86400000;
 const INFO_RENEW_MS = 7 * 86400000;
 const HERE_EVERY_MS = 7 * 86400000, HERE_WINDOW_MS = 30 * 86400000, MAX_AUDIENCE = 50000;
 
@@ -764,7 +766,7 @@ export const channelMethods = {
     try { const raw = await channelOpen(key, evt.content); m = cleanChannelBody(raw, Date.now()); if (m) m.raw = raw; } catch { return; }
     if (!m || m.ch !== c.id) return;
     if (again && m.t !== "react" && m.t !== "delete") return;
-    if (m.t === "info") return this._onChannelInfo(c, m);
+    if (m.t === "info") { await this._onChannelInfo(c, m); return this._releaseHeld(c); }
     if (m.t === "rotate" && c.linkTime && m.ts <= c.linkTime) return;
     if (m.t === "post") return this._onChannelPost(c, m);
     if (m.t === "delete") return this._onChannelDelete(c, m);
@@ -772,8 +774,8 @@ export const channelMethods = {
     if (m.t === "seen") { await this._onChannelSeen(c, m); return "later"; }
     if (m.t === "here" || m.t === "bye") { await this._onChannelPresence(c, m); return "later"; }
     if (m.t === "rotate") return this._onChannelRotate(c, m);
-    if (m.t === "roster") return this._onChannelRoster(c, m);
-    if (m.t === "transfer") return this._onChannelTransfer(c, m);
+    if (m.t === "roster") { await this._onChannelRoster(c, m); return this._releaseHeld(c); }
+    if (m.t === "transfer") { await this._onChannelTransfer(c, m); return this._releaseHeld(c); }
     if (m.t === "close") return this._onChannelClose(c, m);
   },
   async onChannelPeek(peek, evt) {
@@ -796,7 +798,7 @@ export const channelMethods = {
       ...(c.public ? { public: true } : {}), ...(c.listingKey ? { listingKey: c.listingKey } : {}),
       ...(c.listingEventId ? { listingEventId: c.listingEventId } : {}), ...(c.listingAt ? { listingAt: c.listingAt } : {}),
       ...(c.linkTime ? { linkTime: c.linkTime } : {}), ...(c.infoAt ? { infoAt: c.infoAt } : {}), ...(c.pending && Object.keys(c.pending).length ? { pending: c.pending } : {}), ...(c.closed ? { closed: true } : {}), ...(c.left ? { left: true } : {}), ...(c.muted ? { muted: c.muted } : {}), ...(c.pinned ? { pinned: c.pinned } : {}), ...(c.archived ? { archived: true } : {}), ...(c.listAt ? { listAt: c.listAt } : {}),
-      ...(c.recount ? {} : { reactV: 2 }), ...(c.early && Object.keys(c.early).length ? { early: c.early } : {}),
+      ...(c.recount ? {} : { reactV: 2 }), ...(c.early && Object.keys(c.early).length ? { early: c.early } : {}), ...(c.held?.length ? { held: c.held } : {}),
       ...(c.seenSent?.length ? { seenSent: c.seenSent } : {}), ...(c.hereAt ? { hereAt: c.hereAt } : {}), ...(c.audience && Object.keys(c.audience).length ? { audience: c.audience } : {}), ...(c.about ? { about: c.about } : {}), ...(c.pic ? { pic: c.pic } : {}),
     };
   },
@@ -871,7 +873,8 @@ export const channelMethods = {
   async _onChannelPost(c, m) {
     const roster = this.channelRoster(c, m.ep);
     const allowed = roster && (m.key === roster.owner || roster.mods.some((x) => x.k === m.key));
-    if (!allowed || !(await this._channelVerify(m, m.key))) return;
+    if (!allowed) return this._holdUnknown(c, m);
+    if (!(await this._channelVerify(m, m.key))) return;
     if (Date.now() - m.ts > POST_KEEP_MS || c.posts?.some((p) => p.id === m.id)) return;
     const owner = m.key === roster.owner, author = owner ? "" : roster.mods.find((x) => x.k === m.key)?.n || "?";
     const myKey = c.signKey ? keyB64(c.signKey.publicKey) : null, mine = myKey === m.key;
@@ -888,6 +891,7 @@ export const channelMethods = {
     // The owner deletes any post; a moderator still named deletes his own.
     const owner = m.key === roster.owner || m.key === c.owner;
     const mod = roster.mods.some((x) => x.k === m.key);
+    if (!owner && !mod) return this._holdUnknown(c, m);
     if (!(owner || (mod && (!p || (!!p.key && m.key === p.key)))) || !(await this._channelVerify(m, m.key))) return;
     if (p) return this._deleteChannelPost(c, p);
     const e = this._earlyFor(c, m.to); // whose post it is: known when it comes
@@ -902,6 +906,32 @@ export const channelMethods = {
     const e = this._earlyFor(c, m.to), r = (e.r ||= {});
     if ((r[hash]?.[1] || 0) >= m.ts || (!r[hash] && Object.keys(r).length >= MAX_EARLY_REACTIONS)) return;
     r[hash] = [m.e, m.ts];
+  },
+  // A relay may send a moderator's post before the event that names them: kept, not shown, until that event
+  // comes. It was thrown away, and lost for good (an event is taken once). Never shown if they are not named.
+  async _holdUnknown(c, m) {
+    const held = (c.held || []).filter((x) => Date.now() - x.at < HELD_MS);
+    if (held.some((x) => x.m.id === m.id) || held.filter((x) => x.m.key === m.key).length >= MAX_HELD_PER_KEY) return;
+    if (!(await this._channelVerify(m, m.key))) return;
+    const { t, id, ts, ch, ep, sig } = m.raw;
+    c.held = [...held, { at: Date.now(), m: { t, id, ts, ch, ep, sig, ...pick(m.raw, FIELDS[t]) } }].slice(-MAX_HELD);
+  },
+  // The owner or the moderators changed: what waited for that is read again, in order.
+  async _releaseHeld(c) {
+    if (!c.held?.length) return;
+    const now = Date.now(), ready = [], wait = [];
+    for (const x of c.held) {
+      if (now - x.at >= HELD_MS) continue;
+      const roster = this.channelRoster(c, x.m.ep);
+      (x.m.key === roster.owner || roster.mods.some((y) => y.k === x.m.key) ? ready : wait).push(x);
+    }
+    c.held = wait;
+    for (const x of ready.sort((a, b) => a.m.ts - b.m.ts)) {
+      const m = cleanChannelBody(x.m, now);
+      if (!m) continue;
+      m.raw = x.m;
+      if (m.t === "post") await this._onChannelPost(c, m); else if (m.t === "delete") await this._onChannelDelete(c, m);
+    }
   },
   // What came before its post, kept until it does.
   _earlyFor(c, postId) {
