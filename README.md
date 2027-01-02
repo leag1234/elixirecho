@@ -18,10 +18,8 @@ and nobody (not even the channel's owner) sees who follows.
 <!-- news -->
 **January 2, 2027**
 
-- Searching public channels works every time, and the ones you follow are marked.
-- This list of changes shows again for people who follow a channel.
-- On a computer: a chat's actions, "Delete chat" included, are behind the … button of the list; the buttons of a message can be reached with the keyboard.
-- Accent colours are visible again in Appearance.
+- On a phone, Enter starts a new line; the button sends. On a computer, Enter still sends.
+- The keyboard stays open after a message is sent.
 
 Earlier changes: [CHANGELOG.md](CHANGELOG.md).
 <!-- /news -->

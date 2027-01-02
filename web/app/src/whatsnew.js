@@ -3,6 +3,18 @@
 // Newest first. One entry per version worth a word: 2 to 4 short lines, in the seven languages. `id` grows by one.
 export const NEWS = [
   {
+    id: 4, date: "2027-01-02",
+    notes: {
+      en: ["On a phone, Enter starts a new line; the button sends. On a computer, Enter still sends.", "The keyboard stays open after a message is sent."],
+      fr: ["Sur téléphone, Entrée va à la ligne ; le bouton envoie. Sur ordinateur, Entrée envoie toujours.", "Le clavier reste ouvert après l'envoi d'un message."],
+      de: ["Auf dem Handy beginnt die Eingabetaste eine neue Zeile; gesendet wird mit der Schaltfläche. Am Computer sendet sie weiterhin.", "Die Tastatur bleibt nach dem Senden offen."],
+      nl: ["Op een telefoon begint Enter een nieuwe regel; de knop verstuurt. Op een computer verstuurt Enter nog steeds.", "Het toetsenbord blijft open na het versturen van een bericht."],
+      es: ["En el teléfono, Intro empieza una línea nueva; el botón envía. En el ordenador, Intro sigue enviando.", "El teclado sigue abierto después de enviar un mensaje."],
+      it: ["Sul telefono, Invio va a capo; il pulsante invia. Sul computer, Invio continua a inviare.", "La tastiera resta aperta dopo l'invio di un messaggio."],
+      zh: ["在手机上，回车键换行，点按钮发送；在电脑上，回车键仍然发送。", "发送消息后键盘保持打开。"],
+    },
+  },
+  {
     id: 3, date: "2027-01-02",
     notes: {
       en: ["Searching public channels works every time, and the ones you follow are marked.", "This list of changes shows again for people who follow a channel.", "On a computer: a chat's actions, \"Delete chat\" included, are behind the … button of the list; the buttons of a message can be reached with the keyboard.", "Accent colours are visible again in Appearance."],

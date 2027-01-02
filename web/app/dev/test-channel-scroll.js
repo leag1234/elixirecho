@@ -62,6 +62,26 @@ try {
     check(await ev(`!!document.elementFromPoint(${from + 24 * step}, ${at.y})?.closest("#probe-${side} .msg-hover button")`), `${side}: the mouse ends on a button`);
   }
 
+  // 4. Enter: sends on a computer. On a phone it starts a new line, and a tap on the button sends, the field
+  // staying focused all along (the keyboard neither closes nor comes back).
+  const key = async (k, code, text, modifiers = 0) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: k, code: k, windowsVirtualKeyCode: code, modifiers, ...(type === "keyDown" && text ? { text } : {}) }); await sleep(60); };
+  const openChat = async () => { await ev(`window.__echo.go({ name: "home" }), window.__echo.go({ name: "chat", id: window.__echo.client.convs.find((c) => c.kind === "direct").id }), 1`); await sleep(300); await ev(`document.getElementById("msg").focus(), 1`); };
+  const mine = (text) => `window.__echo.client.convs.find((c) => c.kind === "direct").messages.filter((m) => m.from === "me" && m.text === ${JSON.stringify(text)}).length`;
+  await openChat();
+  await send("Input.insertText", { text: "one" }); await key("Enter", 13, "\r", 8); await send("Input.insertText", { text: "two" });
+  check((await ev(`document.getElementById("msg").value`)) === "one\ntwo", "a computer: Shift+Enter starts a new line");
+  await key("Enter", 13, "\r"); await sleep(500);
+  check((await ev(mine("one\ntwo"))) === 1, "a computer: Enter sends");
+  await phone(true); await openChat();
+  await send("Input.insertText", { text: "three" }); await key("Enter", 13, "\r"); await send("Input.insertText", { text: "four" });
+  check((await ev(`document.getElementById("msg").value`)) === "three\nfour" && (await ev(mine("three"))) === 0, "a phone: Enter starts a new line");
+  const tapAt = await ev(`(() => { window.lost = 0; window.watching = true; const see = () => { if (document.activeElement?.id !== "msg") window.lost++; if (window.watching) requestAnimationFrame(see); }; see(); const r = document.querySelector(".composer .send").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+  await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [tapAt] }); await sleep(60); await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await sleep(1500);
+  const lostFocus = await ev(`(window.watching = false, window.lost)`);
+  check((await ev(mine("three\nfour"))) === 1, "a phone: a tap on the button sends");
+  check(lostFocus === 0 && (await ev(`document.activeElement?.id`)) === "msg", `the keyboard stays up (${lostFocus} frames without it)`);
+
   // 1. A channel with enough posts to scroll.
   await phone(true);
   await ev(`(async () => { const c = await window.__echo.client.createChannel("News"); window.chan = c.id; for (let i = 1; i <= 14; i++) await window.__echo.client.publishChannelPost(c.id, { text: "Post number " + i }); window.__echo.go({ name: "chat", id: c.id }); return 1; })()`);

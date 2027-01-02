@@ -1442,14 +1442,18 @@ function messageList(items, opts = {}) {
 let composerFile = null;
 
 function composer(onText, placeholder = t("chat.placeholder"), onFile = null, conv = null) {
-  const sendBtn = h("button", { class: "send", type: "submit", "aria-label": t("chat.send"), onclick: (e) => {
+  const touch = matchMedia("(pointer: coarse)").matches; // a phone or a tablet
+  // Sending by a tap leaves the field focused: the keyboard stays up, without closing and opening again.
+  const keepFocus = (e) => { if (sendBtn.type === "submit" && document.activeElement === input) e.preventDefault(); };
+  const sendBtn = h("button", { class: "send", type: "submit", "aria-label": t("chat.send"), onpointerdown: keepFocus, onmousedown: keepFocus, onclick: (e) => {
     if (sendBtn.type === "button") { e.preventDefault(); startRecording(conv); }
   } }, icon("send-horizontal"));
   const input = h("textarea", { id: "msg", rows: 1, placeholder, "aria-label": placeholder, oninput: () => grow(), onkeydown: (e) => {
     if (!pop.hidden && (e.key === "Enter" || e.key === "Tab") && !e.isComposing) { e.preventDefault(); pop.querySelector("button")?.click(); return; }
     if (!pop.hidden && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); pop.hidden = true; return; }
     if (ui.editing && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); stopEditing(); return; }
-    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); }
+    // As in the other messaging apps: Enter sends on a computer (Shift+Enter: a new line), starts a new line on a phone.
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !touch) { e.preventDefault(); form.requestSubmit(); }
   } });
   const channel = view.name === "channel" ? client.convs.find((c) => c.id === view.id) : null;
   composerFile = onFile ? { input, onFile, conv, name: channel ? convTitle(channel) : conv ? convTitle(conv) : "" } : null;
@@ -1534,7 +1538,7 @@ function composer(onText, placeholder = t("chat.placeholder"), onFile = null, co
     pop.hidden = true;
     const mn = mentionsIn(text);
     // In a channel one posts, then reads: on a phone the keyboard closes, and the new post is in view.
-    const done = onFile?.channel && matchMedia("(pointer: coarse)").matches;
+    const done = onFile?.channel && touch;
     if (onFile?.channel) ui.channelEnd = true;
     if (done) input.blur();
     await onText(text, re || undefined, mn.length ? mn : undefined);

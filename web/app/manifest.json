@@ -34,7 +34,7 @@
 "src/i18n/it.js": "8sGXVKSiSJyT1S1E6ongzWXHhCn6q9DSOWEJDG3TCTU=",
 "src/i18n/nl.js": "69jq5iff96VAPpDpc37HdeiY0MiX39Q05/kKH+jNLJM=",
 "src/i18n/zh.js": "bz97O7kI+8/cI21+JKQMBdtphpsKKcvZvFRNod5lM6s=",
-"src/main.js": "yv2Ns48BzlVw7MyDG6w/K0kxx5VNzuAi1wEIRap431Y=",
+"src/main.js": "+SKzo7w9pe/eqLTv+yXCe0s/ofU/jR+9kDygsx7e0OI=",
 "src/media.js": "/OkcgFI6P/Uie38eg16kZepap522e47bgs+Xs+TfEdQ=",
 "src/mesh.js": "vqcLY/h/0v5MlAVmivxghhYv721TNFr5wk/UF3jbVYo=",
 "src/nostr.js": "HCxLxb60g6ATC6uTJ2RA/rANtIYGmc/J24OVbUv0O/4=",
@@ -48,7 +48,7 @@
 "src/transfer.js": "hU7+8FDS1kW3yycngbSEG8dRM3LqmiXcUi/LOQpcHho=",
 "src/update-sig.js": "3TwtOCGjVhks7G7b+gqMDJ6hDCVvhUHH6cItxvnZn4Q=",
 "src/vcard.js": "6VlNWlHfYaymNE4/kj9ff0h9ogiLkrHmPMXZe4RicxA=",
-"src/whatsnew.js": "fABrnH6PuPQ0LLSN9llDCQRhZDuVndUni0eGLGEzWTU=",
+"src/whatsnew.js": "fJOt5anuprqvYc8OzgnbT9034R0BANTaKh44h18ZdxQ=",
 "theme.js": "DJxHzAejvV1pzQCEIaVgbZ4QV70P+poOStsdQaxyCN8=",
 "themes.css": "7Dv3DeuNtMCvt8l7H7eYgmMuaNY7szIvonYrQ3uwk/8=",
 "vendor/@hpke/common/LICENSE": "leGTqi0YtSpULlrYl///g9DWihuwRbWpw3DoU8ptDk0=",
@@ -308,5 +308,5 @@
 "vendor/ts-mls/src/welcome.js": "R7vOJQBlwkaVqE1Hf4TsICgV0ZVOiwZy0DT1xyex27U=",
 "vendor/ts-mls/src/wireformat.js": "7y2AYYw0E8Iic+BdUuX3AHwbXwWU+GUHydVkHis67I0="
 },
-"seq": 1798888757
+"seq": 1798892000
 }
