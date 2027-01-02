@@ -5,6 +5,11 @@ The main changes, as the app tells them after an update. The full detail is in t
 <!-- news -->
 ## January 2, 2027
 
+- No more "Not sent" alert when you have sent nothing: Echo tries again by itself what it sends in the background.
+- Joining a group, or a new chat on a linked device, no longer fails for good when the network drops.
+
+## January 2, 2027
+
 - Information channels: a post by a newly named moderator is no longer lost when it arrives too early.
 
 ## January 2, 2027

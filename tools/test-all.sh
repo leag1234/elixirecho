@@ -67,6 +67,7 @@ step "linked device: pins and archives" "LINK LIST OK" $DENO_NET web/app/dev/tes
 step "a 1:1 stays between two people" "TWO PEOPLE OK" $DENO_NET web/app/dev/test-two-people.js
 step "protocol attacks (review 2026-12)" "ATTACKS OK" $DENO_NET web/app/dev/test-attacks.js
 step "lost commit, member left behind" "REJOIN OK" $DENO_NET web/app/dev/test-rejoin.js
+step "file servers out of reach: nothing lost" "QUIET FILES OK" $DENO_NET web/app/dev/test-quiet-files.js
 step "private conversation with a group member" "DM INVITE OK" $DENO_NET web/app/dev/test-dm-invite.js
 step "a group's picture" "GROUP PIC OK" $DENO_NET web/app/dev/test-group-pic.js
 step "renaming a conversation" "RENAME OK" $DENO_NET web/app/dev/test-rename.js

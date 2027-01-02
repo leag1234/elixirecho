@@ -18,7 +18,8 @@ and nobody (not even the channel's owner) sees who follows.
 <!-- news -->
 **January 2, 2027**
 
-- Information channels: a post by a newly named moderator is no longer lost when it arrives too early.
+- No more "Not sent" alert when you have sent nothing: Echo tries again by itself what it sends in the background.
+- Joining a group, or a new chat on a linked device, no longer fails for good when the network drops.
 
 Earlier changes: [CHANGELOG.md](CHANGELOG.md).
 <!-- /news -->

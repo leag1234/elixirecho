@@ -119,6 +119,7 @@ const td = new TextDecoder();
 // are used as they are. Chat lines keep { key, params } so that the app can show them in the
 // language chosen later.
 let tr = (k, p) => (p && Object.keys(p).length ? `${k} ${JSON.stringify(p)}` : k);
+const isUploadError = (e) => ["error.uploadOffline", "error.uploadFailed"].includes(e?.key);
 const errMsg = (e) => (e?.key ? tr(e.key, e.params) : String(e?.message || e));
 
 // --- small helpers ---------------------------------------------------------------
@@ -838,6 +839,15 @@ export class Client {
       }));
     }
     for (const c of this.convs) if (this.isAdmin(c) && c.requests?.length && this.onNet(c)) this.scheduleFlush(c);
+    // What was written before the other person answered, if Echo was closed between their answer and sending it.
+    for (const inv of this.invites.filter((i) => i.status === "used" && i.kind === "direct" && i.convId && i.outbox?.length && this.onNet(i))) {
+      this.enqueue(async () => {
+        const conv = this.convs.find((c) => c.id === inv.convId);
+        if (conv) await this.flushOutbox(conv, inv.outbox);
+        inv.outbox = [];
+        await this.save();
+      });
+    }
     // Key refresh once the backlog from the relays has been processed.
     this.maintenanceTimer = setTimeout(() => this.maintainAll(), 15000);
     // Messages written to be sent later: checked every 15 s (and right after the backlog).
@@ -946,8 +956,7 @@ export class Client {
     }
     if (this.addsSomeone(conv, res.newState, before)) throw new Error("a 1:1 stays between its two people");
     res.consumed.forEach(zeroOutUint8Array);
-    const evt = await this.bigEvent({ tags: [["h", conv.tag]], content: b64(encode(mlsMessageEncoder, res.commit)) });
-    this.seen.add(evt.id);
+    const evt = this.autoEvent({ tags: [["h", conv.tag]], content: b64(encode(mlsMessageEncoder, res.commit)) });
     if (handOver) this.setAdmin(conv, handOver.admin, handOver.cert);
     await this.applyState(conv, res.newState, before);
     conv.keysRefreshed = Date.now();
@@ -1011,11 +1020,11 @@ export class Client {
     // Who changes the group now (its leaf), and the hand-overs since it was created: a device that does not
     // know the current admin yet (a new device, a member that fell behind) follows them from the one it knows.
     const adm = { ...(this.adminLeaf(conv) ? { a: this.adminLeaf(conv) } : {}), ...(conv.adminCerts?.length ? { c: conv.adminCerts } : {}) };
-    if (used.some((r) => r.type === "rekey" && !r.wt)) outs.push(await this.bigEvent({ tags: [["h", this.ctlTag(conv)]], content: await seal(ctl, "rekey-welcome", { w, sig, ...adm }) }));
-    for (const r of used.filter((r) => r.type === "device-add")) outs.push(await this.bigEvent({ tags: [["h", r.wt]], content: await seal(unb64(r.wk), "device-welcome", { w, sig, ...adm }) }));
+    if (used.some((r) => r.type === "rekey" && !r.wt)) outs.push(this.autoEvent({ tags: [["h", this.ctlTag(conv)]], content: await seal(ctl, "rekey-welcome", { w, sig, ...adm }) }));
+    for (const r of used.filter((r) => r.type === "device-add")) outs.push(this.autoEvent({ tags: [["h", r.wt]], content: await seal(unb64(r.wk), "device-welcome", { w, sig, ...adm }) }));
     // A member that had fallen behind (rejoin): on the tag it gave, sealed with the key it gave.
-    for (const r of used.filter((r) => r.type === "rekey" && r.wt)) outs.push(await this.bigEvent({ tags: [["h", r.wt]], content: await seal(unb64(r.wk), "rejoin-welcome", { w, sig, ...adm }) }));
-    for (const out of outs) { this.seen.add(out.id); this.keep(conv, out); }
+    for (const r of used.filter((r) => r.type === "rekey" && r.wt)) outs.push(this.autoEvent({ tags: [["h", r.wt]], content: await seal(unb64(r.wk), "rejoin-welcome", { w, sig, ...adm }) }));
+    for (const out of outs) this.keep(conv, out);
     if (outs.length) await this.save();
     for (const out of outs) await this.publishKept(conv, out);
   }
@@ -1027,6 +1036,7 @@ export class Client {
     conv.kept = [...(conv.kept || []).filter((o) => Date.now() - o.at < 7 * 86400000), { evt, at: Date.now() }].slice(-50);
   }
   async publishKept(conv, evt) {
+    if (evt.raw) { this.packKept().catch((e) => console.warn("kept events", e)); return false; } // not waited for
     const res = await this.pool.publish(evt);
     if (netOk(res)) { // the Bluetooth relay alone does not count: it must reach the internet relays too
       conv.kept = (conv.kept || []).filter((o) => o.evt.id !== evt.id);
@@ -1036,12 +1046,62 @@ export class Client {
     return false;
   }
   async resendKept() {
+    if (this.isMoved()) return;
+    this.packKept().catch((e) => console.warn("kept events", e));
+    this.sendShares().catch((e) => console.warn("to the linked devices", e));
     for (const conv of this.convs) {
       for (const o of [...(conv.kept || [])]) {
         if (Date.now() - o.at > 7 * 86400000) { conv.kept = conv.kept.filter((x) => x !== o); continue; }
+        if (o.evt.raw) continue; // packKept
         if (await this.publishKept(conv, o.evt)) console.info("kept event: sent again", o.evt.id.slice(0, 8));
       }
     }
+  }
+
+  // What Echo sends on its own (commits, Welcomes), too big for the relays: { raw } is kept with the
+  // conversation like the others, and goes to the file servers outside the queue (packKept). Uploaded in
+  // the queue, a network not back yet lost it for good (a member without the new keys, a newcomer never
+  // let in) and showed "Not sent" to someone who had sent nothing.
+  autoEvent(params) {
+    if (this.needsFile(params)) return { raw: params };
+    const evt = signEvent(params);
+    this.seen.add(evt.id);
+    return evt;
+  }
+  packKept() {
+    return this.packing = this.oneAtATime("pack", async () => {
+      for (const conv of [...this.convs]) {
+        for (const o of (conv.kept || []).filter((x) => x.evt.raw && !(x.next > Date.now()))) {
+          let evt;
+          try { evt = await this.bigEvent(o.evt.raw); } catch (e) {
+            if (!isUploadError(e)) throw e;
+            console.warn("kept event: file servers", e.message);
+            this.retryLater(o, e);
+            continue;
+          }
+          this.seen.add(evt.id);
+          o.evt = evt;
+          await this.save();
+          await this.publishKept(conv, evt);
+        }
+      }
+    });
+  }
+  // No connection: again at the next round (every minute, or back to the front). Refused by the servers:
+  // less and less often, up to once an hour.
+  retryLater(o, e) {
+    if (e?.key === "error.uploadOffline") return;
+    o.tries = (o.tries || 0) + 1;
+    o.next = Date.now() + Math.min(3600000, 60000 * 2 ** o.tries);
+  }
+  // One run at a time; asked for again meanwhile: once more after it.
+  oneAtATime(name, fn) {
+    const runs = this.runs ||= {};
+    if (runs[name]) { runs[name].again = true; return runs[name].done; }
+    const run = runs[name] = { again: false };
+    return run.done = (async () => {
+      try { do { run.again = false; await fn(); } while (run.again); } finally { delete runs[name]; }
+    })();
   }
 
   // Ask the creator for a change (or do it at once when we are the creator).
@@ -1385,7 +1445,7 @@ export class Client {
         });
         return link;
       }
-      const shares = await this.shareConvs(link, this.convs);
+      const shares = await this.shareConvs(link, this.convs, { now: true });
       if (handoff) {
         link.handoff = true;
         await this.handOverJoins(link);
@@ -1439,7 +1499,9 @@ export class Client {
     return this.pool.publishAny(evt);
   }
 
-  async shareConvs(link, convs) {
+  // now: sent before returning, or throws (the move to the app, which someone watches). Otherwise set aside
+  // (sendShares): a conversation counts as shared once what it needs is saved here, and goes when it can.
+  async shareConvs(link, convs, { now = false } = {}) {
     if (!link.confirmed) return;
     const entries = [];
     const channels = [];
@@ -1475,15 +1537,46 @@ export class Client {
       link.devices[conv.id] = hex(sig.publicKey);
       await this.request(conv, { type: "device-add", kp: b64(kpMsg), key: hex(sig.publicKey), wt: link.wtOut, wk: link.wkOut });
     }
-    if (channels.length) {
-      const meta = await encryptAndUpload(te.encode(JSON.stringify({ v: 1, channels })), { name: "channels", mime: "application/octet-stream" });
-      await this.publishLink(link, { t: "channels", a: meta, n: channels.length });
-    }
-    if (!entries.length) return channels.length > 0;
     // History and keys in one archive: encrypted with a fresh key that only travels in the channel.
-    const meta = await encryptAndUpload(te.encode(JSON.stringify({ v: 1, convs: entries })), { name: "archive", mime: "application/octet-stream" });
-    await this.publishLink(link, { t: "share", a: meta, n: entries.length });
-    return true;
+    for (const [t, name, data, n] of [["channels", "channels", { v: 1, channels }, channels.length], ["share", "archive", { v: 1, convs: entries }, entries.length]]) {
+      if (!n) continue;
+      const bytes = te.encode(JSON.stringify(data));
+      if (now) await this.publishLink(link, { t, a: await this.uploadFile(bytes, { name, mime: "application/octet-stream" }), n });
+      else {
+        const id = hex(rand(6));
+        await this.store.set(`share-${id}`, bytes);
+        link.unsent = [...(link.unsent || []), { id, t, name, n }];
+      }
+    }
+    if (link.unsent?.length) {
+      await this.save();
+      this.sendShares().catch((e) => console.warn("to the linked devices", e));
+    }
+    return entries.length + channels.length > 0;
+  }
+  // Outside the queue: messages do not wait for it. Tried again every minute and when Echo comes back.
+  sendShares() {
+    return this.oneAtATime("shares", async () => {
+      for (const link of this.links.filter((l) => l.key && l.confirmed)) {
+        for (const o of (link.unsent || []).filter((x) => !(x.next > Date.now()))) {
+          try {
+            const bytes = await this.store.get(`share-${o.id}`);
+            if (bytes) {
+              const res = await this.publishLink(link, { t: o.t, a: await this.uploadFile(bytes, { name: o.name, mime: "application/octet-stream" }), n: o.n });
+              if (!res?.some((r) => r.ok)) continue;
+            }
+          } catch (e) {
+            console.warn("to a linked device", e.message);
+            if (e?.key !== "error.fileTooBig") { this.retryLater(o, e); continue; }
+            this.onNotice(errMsg(e)); // it will never go
+          }
+          link.unsent = link.unsent.filter((x) => x !== o);
+          await this.store.del?.(`share-${o.id}`);
+          await this.save();
+          this.onChange();
+        }
+      }
+    });
   }
 
   async onLinkEvent(link, h, evt) {
@@ -1662,6 +1755,7 @@ export class Client {
         await this.request(conv, { type: "device-remove", target: key });
       }
       if (link.key) await this.publishLink(link, { t: "unlinked" }).catch(() => {}); // the other device drops what came from here
+      for (const o of link.unsent || []) await this.store.del?.(`share-${o.id}`);
       this.links = this.links.filter((l) => l !== link);
       await this.save();
       await this.resubscribe();
@@ -1681,6 +1775,9 @@ export class Client {
     await new Promise((r) => setTimeout(r, 1500)); // events that came with the last EOSE
     while (this.backlog?.length && Date.now() - t0 < timeoutMs + 5000) await new Promise((r) => setTimeout(r, 100));
     await this.queue;
+    // Commits and Welcomes that need a file server, if they can still go.
+    const left = timeoutMs + 5000 - (Date.now() - t0);
+    if (left > 0) await Promise.race([this.packing, new Promise((r) => setTimeout(r, left))]).catch(() => {});
   }
 
   get queue() {
@@ -1701,7 +1798,8 @@ export class Client {
         let result;
         try { result = await fn(); } catch (e) {
           console.error(e);
-          try { this.onNotice(errMsg(e)); } catch (e2) { console.error(e2); } // never leave the queue rejected
+          // Work nobody asked for (key renewals…): "Not sent" would worry about a message that does not exist.
+          if (!(background && isUploadError(e))) try { this.onNotice(errMsg(e)); } catch (e2) { console.error(e2); } // never leave the queue rejected
         }
         resolve(result);
       });
@@ -2473,10 +2571,11 @@ export class Client {
   canBlob() { return this.canBlobNet() && !this.blobsOff; }
   canBlobNet() { return !this.tor || this.torProxied; }
   // An event whose content is too big for the relays: stored as a file, the event points to it.
+  // Tor mode: one of the two onion relays (strfry, bitcoiner.social) refuses events over 64 KB.
+  needsFile(params) { return params.content.length > (this.tor ? 60000 : this.inlineMax ?? INLINE_MAX) && this.canBlob(); }
   async bigEvent(params) {
-    // Tor mode: one of the two onion relays (strfry, bitcoiner.social) refuses events over 64 KB.
-    if (params.content.length > (this.tor ? 60000 : INLINE_MAX) && this.canBlob()) {
-      const meta = await encryptAndUpload(te.encode(params.content), { name: "event", mime: "application/octet-stream" }, { retryMs: 0 }); // in the queue: not held
+    if (this.needsFile(params)) {
+      const meta = await encryptAndUpload(te.encode(params.content), { name: "event", mime: "application/octet-stream" }, { retryMs: 0 }); // may be in the queue: not held
       params = { ...params, content: BLOB_PREFIX + JSON.stringify(meta) };
     }
     return signEvent(params);
@@ -2677,10 +2776,6 @@ export class Client {
     const n = this.me.name;
     const sig = await this.signLabeled(impl, state.signaturePrivateKey, "welcome-back", `${joinTag}|${wHash}|${n}`);
     const evt = await this.bigEvent({ tags: [["h", joinTag]], content: await seal(secret, "join", { z: 1, n, w, spk: b64(getOwnLeafNode(state).signaturePublicKey), sig }) });
-    // In the conversation as soon as one relay has it. A relay still connecting counts as "no" after a
-    // few seconds but sends the event once connected; if none confirmed, it is published again at the
-    // next start (kept with the join until a relay confirms).
-    const acks = await this.pool.publishAny(evt);
     const conv = await this.newConv(state, { kind: "direct", peerName: hello.n || inv.n, relays, role: "invitee" });
     // Zero wait: we made the group (leaf 0), the inviter is the other member: their key names this message.
     const inviterKey = Object.values(conv.memberByIndex || {}).find((m) => m.key !== this.myKey(conv))?.key;
@@ -2689,11 +2784,18 @@ export class Client {
     // Kept for a week: a refusal (the link was already used by someone else) arrives on the welcome tag.
     const join = {
       id: hex(rand(6)), created: Date.now(), status: "joined", zw: true, secret, inviterName: inv.n, fpr: inv.f, relays, net: this.net, suite,
-      welcomeTag: await rendezvousTag(secret, "welcome"), helloTag, hello, kpHash: wHash, convId: conv.id, publishedOn: acks.filter((a) => a.ok).map((a) => a.relay), outbox: [],
+      welcomeTag: await rendezvousTag(secret, "welcome"), helloTag, hello, kpHash: wHash, convId: conv.id, publishedOn: [], welcomeBack: evt, outbox: [],
     };
-    if (!join.publishedOn.length) join.welcomeBack = evt;
     this.joins.push(join);
     this.peeks.delete(helloTag);
+    // Saved first: an app killed once the Welcome was out forgot the conversation the other person had joined.
+    await this.save();
+    // In the conversation as soon as one relay has it. A relay still connecting counts as "no" after a
+    // few seconds but sends the event once connected; if none confirmed, it is published again at the
+    // next start (kept with the join until a relay confirms).
+    const acks = await this.pool.publishAny(evt);
+    join.publishedOn = acks.filter((a) => a.ok).map((a) => a.relay);
+    if (join.publishedOn.length) delete join.welcomeBack;
     await this.save();
     await this.resubscribe();
     if (reply) await this.flushOutbox(conv, [{ id: newId(), from: "me", text: reply, ts: Date.now(), status: "queued" }]);
@@ -2808,7 +2910,7 @@ export class Client {
     if (inv.reusable) {
       const conv = await this.newConv(state, { kind: "direct", peerName: body.n, relays: this.relaysNow(), role: "inviter", label: body.n });
       conv.viaBotLink = inv.id;
-      await this.pool.publish(await this.sealedWelcome(inv, state, res.welcome, kpHash, { n: this.me.name }));
+      await this.sendWelcome(conv, await this.sealedWelcome(inv, state, res.welcome, kpHash, { n: this.me.name }));
       await this.resubscribe();
       return;
     }
@@ -2817,10 +2919,12 @@ export class Client {
     const after = Math.max(inv.created, ...(inv.outbox || []).map((m) => m.ts || 0));
     conv.messages.push(this.sysMsg("system.contactJoined", { name: body.n }, { moment: "joined", ts: after + 1, at: Date.now() }));
     const out = await this.sealedWelcome(inv, state, res.welcome, kpHash, { n: this.me.name });
-    await this.pool.publish(out);
+    // Saved together with the conversation, before the Welcome goes out: an app killed in between answered the
+    // same invitation again in a second conversation, while the other person was already in the first.
     inv.status = "used";
     inv.convId = conv.id;
     inv.kp = inv.priv = null; // the leaf keys now live in the group state only
+    await this.sendWelcome(conv, out);
     await this.resubscribe();
     await this.flushOutbox(conv, inv.outbox);
     inv.outbox = [];
@@ -2837,7 +2941,14 @@ export class Client {
     const m = JSON.stringify(meta);
     const sig = await this.signLabeled(this.csOf(state).impl, state.signaturePrivateKey, "welcome", `${inv.welcomeTag}|${hex(await sha256(unb64(w)))}|${kpHash}|${m}`);
     const spk = b64(getOwnLeafNode(state).signaturePublicKey);
-    return this.bigEvent({ tags: [["h", inv.welcomeTag]], content: await seal(inv.secret, "welcome", { w, m, sig, spk, kpHash }) });
+    return this.autoEvent({ tags: [["h", inv.welcomeTag]], content: await seal(inv.secret, "welcome", { w, m, sig, spk, kpHash }) });
+  }
+
+  // Kept until a relay has it: without it the person invited never gets in, and the link is used.
+  async sendWelcome(conv, out) {
+    this.keep(conv, out);
+    await this.save();
+    await this.publishKept(conv, out);
   }
 
   async addToGroup(inv, body, keyPackage, kpHash) {
@@ -2866,7 +2977,7 @@ export class Client {
     }
     const a = this.adminLeaf(conv); // our leaf: the newcomer checks the link's key sits there
     const out = await this.sealedWelcome(inv, res.newState, res.welcome, kpHash, { n: this.me.name, g: { name: conv.name, tag: conv.tag }, ...(a ? { a } : {}) });
-    await this.pool.publish(out);
+    await this.sendWelcome(conv, out);
     inv.outbox = [];
   }
 

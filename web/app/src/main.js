@@ -3311,7 +3311,7 @@ function renderLinkConfirm() {
       h("section", { class: "card" },
         h("p", {}, t("link.codeIntro")),
         h("p", { class: "code" }, done.code),
-        done.sharing ? h("p", { class: "hint pulse", role: "status" }, t("link.sending"))
+        done.sharing || done.unsent?.length ? h("p", { class: "hint pulse", role: "status" }, t("link.sending"))
           : h("p", {}, t("link.sent", { n: shared, name: client.me.name, device: done.label })),
         h("p", { class: "hint" }, t("link.sentHint")),
         h("button", { class: "primary", onclick: () => go({ name: "home" }) }, t("common.done"))),

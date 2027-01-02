@@ -3,6 +3,18 @@
 // Newest first. One entry per version worth a word: 2 to 4 short lines, in the seven languages. `id` grows by one.
 export const NEWS = [
   {
+    id: 6, date: "2027-01-02",
+    notes: {
+      en: ["No more \"Not sent\" alert when you have sent nothing: Echo tries again by itself what it sends in the background.", "Joining a group, or a new chat on a linked device, no longer fails for good when the network drops."],
+      fr: ["Plus d'alerte « Pas envoyé » quand vous n'avez rien envoyé : Echo réessaie seul ce qu'il envoie en arrière-plan.", "L'entrée dans un groupe, ou une nouvelle conversation sur un appareil lié, n'échoue plus pour de bon si le réseau coupe."],
+      de: ["Keine Meldung „Nicht gesendet“ mehr, wenn du nichts gesendet hast: Was Echo im Hintergrund sendet, versucht es selbst erneut.", "Der Beitritt zu einer Gruppe oder ein neuer Chat auf einem verknüpften Gerät scheitert nicht mehr endgültig, wenn das Netz ausfällt."],
+      nl: ["Geen melding \"Niet verzonden\" meer als je niets hebt verstuurd: wat Echo op de achtergrond verstuurt, probeert het zelf opnieuw.", "Lid worden van een groep, of een nieuw gesprek op een gekoppeld apparaat, mislukt niet meer definitief als het netwerk wegvalt."],
+      es: ["Ya no aparece «No enviado» cuando no has enviado nada: Echo reintenta solo lo que envía en segundo plano.", "Entrar en un grupo, o una conversación nueva en un dispositivo vinculado, ya no falla para siempre si se corta la red."],
+      it: ["Niente più avviso \"Non inviato\" quando non hai inviato nulla: Echo riprova da solo ciò che invia in background.", "L'ingresso in un gruppo, o una nuova conversazione su un dispositivo collegato, non fallisce più per sempre se cade la rete."],
+      zh: ["没有发送任何内容时，不再出现“未发送”提示：Echo 会自动重试后台发送的内容。", "网络中断时，加入群组或在已关联设备上出现新对话，不再彻底失败。"],
+    },
+  },
+  {
     id: 5, date: "2027-01-02",
     notes: {
       en: ["Information channels: a post by a newly named moderator is no longer lost when it arrives too early."],
