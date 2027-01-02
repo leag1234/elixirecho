@@ -62,6 +62,7 @@ async function channelOpen(key, content) {
   return body && typeof body === "object" ? body : null;
 }
 
+const CHANNEL_DIR_WAIT_MS = 8000; // a search that found nothing says so after this, even if a relay never answers
 // Link: version, 32-byte key, 16-byte owner hash, 32-bit epoch. 71 base64url characters.
 export function encodeChannelLink({ key, ownerHash, epoch }) {
   if (!(key instanceof Uint8Array) || key.length !== 32 || typeof ownerHash !== "string" || !Number.isInteger(epoch) || epoch < 0 || epoch > 0xffffffff) throw new Error("bad channel link");
@@ -304,7 +305,11 @@ export const channelMethods = {
     const filters = [{ kinds: [CHANNEL_LISTING_KIND, CHANNEL_REPORT_KIND], "#t": [CHANNEL_DIRECTORY_TAG], limit: 500 }];
     const q = String(query || "").trim();
     if (q) filters.push({ kinds: [CHANNEL_LISTING_KIND], "#t": [CHANNEL_DIRECTORY_TAG], search: q, limit: 500 });
-    this.channelDir = { listings: new Map(), reports: new Map(), query: q, loading: true, eose: new Set() };
+    // The listings of an earlier look come again: the pool, which drops what it already received, forgets them.
+    for (const id of this.channelDirSeen || []) this.pool.seen.delete(id);
+    this.channelDirSeen = new Set();
+    const dir = this.channelDir = { listings: new Map(), reports: new Map(), query: q, loading: true, eose: new Set() };
+    setTimeout(() => { if (this.channelDir === dir && dir.loading) { dir.loading = false; this.onChange(); } }, CHANNEL_DIR_WAIT_MS);
     this.pool.subscribe("channel-dir", filters);
     return this.channelDir;
   },
@@ -317,10 +322,12 @@ export const channelMethods = {
     const dir = this.channelDir;
     if (!dir || dir.eose.has(url)) return;
     dir.eose.add(url);
-    dir.loading = false;
+    // "None found" only once every connected relay has answered (or after CHANNEL_DIR_WAIT_MS).
+    dir.loading = this.pool.relays.some((r) => r.state === "open" && !dir.eose.has(r.url));
     this.onChange();
   },
   async onChannelDirectoryEvent(evt) {
+    this.channelDirSeen?.add(evt.id);
     const dir = this.channelDir;
     if (!dir) return;
     if (evt.kind === CHANNEL_LISTING_KIND) {
@@ -422,6 +429,11 @@ export const channelMethods = {
       if (c.public) await this._publishChannelListing(c);
       await this.save();
     }, { background: true }).catch((e) => console.warn("channel info", e));
+  },
+  // The channel a link leads to, when this person already has it (the key in the link changes, its owner does not).
+  channelOfLink(raw) {
+    const inv = decodeChannelLink(raw);
+    return inv ? this.convs.find((c) => c.kind === "channel" && !c.left && c.ownerHash === inv.ownerHash) : undefined;
   },
   channelLink(convId) {
     const c = this.convs.find((x) => x.id === convId);

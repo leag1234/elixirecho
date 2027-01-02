@@ -58,6 +58,12 @@ try {
   await stranger.ev(`(() => { const i = document.getElementById("channel-dir-search"); i.value = "cafe"; i.dispatchEvent(new Event("input", { bubbles: true })); return 1; })()`);
   await stranger.wait(`document.body.innerText.includes("Café public")`, "the search result");
   await stranger.shot("channel-dir-search-results");
+  // Left and opened again, twice: the search works every time (issue 24).
+  for (let i = 0; i < 2; i++) {
+    await stranger.ev(`window.__echo.go({ name: "home" }), 1`); await sleep(500);
+    await stranger.ev(`window.__echo.go({ name: "channelDir" }), 1`);
+    await stranger.wait(`!!document.querySelector(".channel-dir-item") && document.body.innerText.includes("Café public")`, `the results again (${i + 2})`, 12000);
+  }
   await stranger.clickText(".channel-dir-item .row", "Café public");
   await stranger.wait(`document.body.innerText.includes(${J(await stranger.T("channel.join"))})`, "the join screen");
   // The listing is checked against the channel's owner: joining is allowed (it once said "Joining is disabled").
@@ -65,6 +71,16 @@ try {
   if (await stranger.ev(`document.body.innerText.includes(${J(await stranger.T("channel.listingBad"))})`)) throw new Error("a genuine listing is said not to match its owner");
   await stranger.ev(`[...document.querySelectorAll(".actions button.primary")].find((b) => !b.disabled).click(), 1`);
   await stranger.wait(`window.__echo.client.convs.some((c) => c.kind === "channel" && c.name === "Café public")`, "joined from the directory", 20000);
+  // A channel already followed: marked in the results, and a tap opens it (issue 25). Its link too.
+  await stranger.wait(`!!document.querySelector(".view-chat")`, "the channel opens", 20000);
+  await stranger.ev(`window.__echo.go({ name: "channelDir" }), 1`);
+  await stranger.wait(`!!document.querySelector(".channel-have")`, "the mark of a followed channel", 12000);
+  await stranger.shot("channel-dir-followed");
+  await stranger.clickText(".channel-dir-item .row", "Café public");
+  await stranger.wait(`!!document.querySelector(".view-chat") && !document.querySelector(".view-channelJoin")`, "a followed channel opens from the results", 5000);
+  const link = await owner.ev(`window.__echo.client.channelLink(window.__echo.client.convs.find((c) => c.kind === "channel").id)`);
+  await stranger.ev(`window.__echo.go({ name: "home" }), window.__echo.go({ name: "channelJoin", link: ${J(link)} }), 1`);
+  await stranger.wait(`!!document.querySelector(".view-chat") && !document.querySelector(".view-channelJoin")`, "a followed channel opens from its link", 5000);
   // A phone: the bar of a channel where only its owners post stays low, its text has the width (#11 on GitHub).
   await stranger.wait(`!!document.querySelector(".channel-foot")`, "the channel's bottom bar", 20000);
   const foot = await stranger.ev(`(() => { const f = document.querySelector(".channel-foot"), x = f.querySelector(".channel-foot-text"), b = f.querySelector(".channel-foot-btn"); return { h: Math.round(f.getBoundingClientRect().height), text: Math.round(x.getBoundingClientRect().width), w: Math.round(f.getBoundingClientRect().width), label: getComputedStyle(b.querySelector(".channel-foot-label")).display, name: b.getAttribute("aria-label") }; })()`);

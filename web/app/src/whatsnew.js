@@ -3,6 +3,18 @@
 // Newest first. One entry per version worth a word: 2 to 4 short lines, in the seven languages. `id` grows by one.
 export const NEWS = [
   {
+    id: 3, date: "2027-01-02",
+    notes: {
+      en: ["Searching public channels works every time, and the ones you follow are marked.", "This list of changes shows again for people who follow a channel.", "On a computer: a chat's actions, \"Delete chat\" included, are behind the … button of the list; the buttons of a message can be reached with the keyboard.", "Accent colours are visible again in Appearance."],
+      fr: ["La recherche de canaux publics marche à chaque fois, et ceux que vous suivez sont signalés.", "Cette liste des nouveautés s'affiche de nouveau pour ceux qui suivent un canal.", "Sur ordinateur : les actions d'une conversation, dont la suppression, sont derrière le bouton … de la liste ; les boutons des messages s'atteignent au clavier.", "Les couleurs d'accent sont de nouveau visibles dans Apparence."],
+      de: ["Die Suche nach öffentlichen Kanälen klappt jedes Mal, und abonnierte Kanäle sind markiert.", "Diese Liste der Neuerungen erscheint wieder für alle, die einem Kanal folgen.", "Am Computer: Die Aktionen eines Chats, auch das Löschen, stehen hinter der Taste … in der Liste; die Tasten an Nachrichten sind per Tastatur erreichbar.", "Die Akzentfarben sind unter Darstellung wieder sichtbar."],
+      nl: ["Zoeken naar openbare kanalen werkt elke keer, en kanalen die je volgt zijn gemarkeerd.", "Deze lijst met nieuws is weer te zien voor wie een kanaal volgt.", "Op een computer: de acties van een gesprek, ook verwijderen, zitten achter de knop … in de lijst; de knoppen bij berichten zijn met het toetsenbord te bereiken.", "De accentkleuren zijn weer zichtbaar bij Weergave."],
+      es: ["La búsqueda de canales públicos funciona siempre, y los que sigues están marcados.", "Esta lista de novedades vuelve a mostrarse a quienes siguen un canal.", "En un ordenador: las acciones de una conversación, también eliminarla, están en el botón … de la lista; los botones de los mensajes se alcanzan con el teclado.", "Los colores de acento vuelven a verse en Apariencia."],
+      it: ["La ricerca dei canali pubblici funziona ogni volta, e quelli che segui sono segnalati.", "Questo elenco delle novità si vede di nuovo anche per chi segue un canale.", "Su un computer: le azioni di una conversazione, compresa l'eliminazione, sono dietro il pulsante … dell'elenco; i pulsanti dei messaggi si raggiungono con la tastiera.", "I colori sono di nuovo visibili in Aspetto."],
+      zh: ["每次都能正常搜索公开频道，已关注的频道会有标记。", "关注了频道的人也能重新看到这份更新说明。", "在电脑上：对话的操作（包括删除）在列表的“…”按钮中；消息旁的按钮可用键盘选中。", "外观中的强调色重新可见。"],
+    },
+  },
+  {
     id: 2, date: "2027-01-01",
     notes: {
       en: ["Photos and files have new servers: one of the two had begun to refuse them.", "No more alert about file servers when Echo opens without a network."],

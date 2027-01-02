@@ -52,7 +52,7 @@ try {
   // 3. The mouse, pixel by pixel, from the bubble to the button.
   for (const side of ["peer", "me"]) {
     const at = JSON.parse(await ev(`(() => { const all = [...document.querySelectorAll(".msg.${side}")].filter((m) => m.querySelector(".msg-hover")); const m = all.at(-1); m.id = "probe-${side}"; const b = m.querySelector(".bubble").getBoundingClientRect(); return JSON.stringify({ l: b.left, r: b.right, y: b.top + b.height / 2 }); })()`));
-    const shown = () => ev(`getComputedStyle(document.querySelector("#probe-${side} .msg-hover")).display !== "none"`);
+    const shown = () => ev(`(() => { const s = getComputedStyle(document.querySelector("#probe-${side} .msg-hover")); return s.display !== "none" && s.opacity === "1" && s.pointerEvents !== "none"; })()`);
     const from = side === "peer" ? at.r - 6 : at.l + 6, step = side === "peer" ? 1 : -1;
     await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: from, y: at.y });
     check(await shown(), `${side}: the buttons show with the mouse on the message`);

@@ -97,6 +97,7 @@ step "browser → app, nothing to do" "TRANSFER OK\|TRANSFER SKIPPED" deno run -
 step "iPhone: Safari → home screen" "IOS MOVE OK\|IOS MOVE SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-ios-move.js "http://127.0.0.1:$PORT/app/"
 step "a photo from a phone" "ATTACH OK\|ATTACH SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-attach.js "http://127.0.0.1:$PORT/app/"
 step "conversations: scroll, archive, delete" "CONVLIST OK\|CONVLIST SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-convlist.js "http://127.0.0.1:$PORT/app/"
+step "keyboard, colours, menus" "KEYBOARD OK\|KEYBOARD SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-keyboard.js "http://127.0.0.1:$PORT/app/"
 step "news and notices" "NEWS OK\|NEWS SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-news.js "http://127.0.0.1:$PORT/app/"
 step "changelog" "CHANGELOG OK" deno run --allow-read tools/changelog.js --check
 step "passcode" "PASSCODE OK\|PASSCODE SKIPPED" deno run -A --config bots/deno.json web/app/dev/test-passcode.js "http://127.0.0.1:$PORT/app/"

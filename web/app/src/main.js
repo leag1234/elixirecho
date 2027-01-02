@@ -35,6 +35,7 @@ function h(tag, attrs = {}, ...children) {
     if (v == null || v === false) continue;
     if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
     else if (k === "class") el.className = v;
+    else if (k === "style") el.style.cssText = v; // the page's CSP refuses the attribute, not this
     else el.setAttribute(k, v === true ? "" : v);
   }
   for (const c of children.flat()) if (c != null && c !== false) el.append(c.nodeType ? c : String(c));
@@ -714,12 +715,13 @@ function bubble(m, o = {}) {
         if (!(await client.retryFile(conv.id, m.id))) { notices.push(t("chat.retryGone")); render(); }
       } }, icon("rotate-ccw"), t("chat.notSentRetry"))
     : m.from === "me" && m.status === "failed" ? h("span", { class: "failed-note t-label" }, icon("triangle-alert"), t("chat.notSentRetry")) : null;
-  // A computer: "Reply" and "More" (the actions: edit, delete…) next to the message under the mouse.
+  // A computer: "Reply" and "More" (the actions: edit, delete…) next to the message under the mouse, or
+  // reached with the Tab key. Centred on the bubble alone, whatever comes under it (reactions, "Not sent").
   const hover = actionable ? h("span", { class: "msg-hover" },
     reactable ? h("button", { type: "button", class: "icon-btn", "aria-label": t("chat.reply"), title: t("chat.reply"), onclick: () => replyTo(conv, m) }, icon("reply")) : null,
     h("button", { type: "button", class: "icon-btn", "aria-label": t("chat.more"), title: t("chat.more"), onclick: () => openSheet(conv, m) }, icon("ellipsis"))) : null;
   const li = h("li", { class: `msg ${m.from}${o.first ? " first" : ""}${o.last ? " last" : ""}${animate ? " appear" : ""}${actionable ? " side-tap" : ""}${ui.sheet?.msgId === m.id ? " menu-on" : ""}`, "data-id": m.id },
-    reactable ? h("span", { class: "swipe-hint", "aria-hidden": "true" }, icon("reply")) : null, box, reactions, failed, hover);
+    reactable ? h("span", { class: "swipe-hint", "aria-hidden": "true" }, icon("reply")) : null, h("div", { class: "msg-line" }, box, hover), reactions, failed);
   // On a touch screen, a tap in the empty space beside a message opens its actions at once
   // (the row's ::before covers that space; see .side-tap in app.css).
   if (actionable) li.addEventListener("click", (e) => {
@@ -1814,6 +1816,8 @@ function commandChips(conv) {
 }
 
 // --- views: home ---------------------------------------------------------------------------
+// A computer: the same actions behind a visible "…" on the row under the mouse (or reached with Tab).
+const rowMore = (open) => h("button", { type: "button", class: "icon-btn row-more", "aria-label": t("chat.more"), title: t("chat.more"), onclick: open }, icon("ellipsis"));
 // A long press (or a right click) on a conversation of the list: archive it, or delete it.
 function holdFor(onHold) {
   let timer = null;
@@ -1931,15 +1935,16 @@ function renderHome({ archived = false } = {}) {
   function convRow(c) {
     const peer = c.kind === "group" || c.kind === "channel" ? null : c.people?.find((p) => !p.me);
     const last = lastOf(c);
-    return h("li", {}, h("button", { class: `row${c.unread ? " unread" : ""}${view.id === c.id ? " active" : ""}`, "aria-current": view.id === c.id ? "true" : null,
-      onclick: unlessHeld(() => go({ name: "chat", id: c.id })), ...holdFor(() => { buzz(10); ui.convSheet = { id: c.id }; ui.sheetAt = Date.now(); render(); }) },
+    const actions = () => { ui.convSheet = { id: c.id }; ui.sheetAt = Date.now(); render(); };
+    return h("li", { class: "has-more" }, h("button", { class: `row${c.unread ? " unread" : ""}${view.id === c.id ? " active" : ""}`, "aria-current": view.id === c.id ? "true" : null,
+      onclick: unlessHeld(() => go({ name: "chat", id: c.id })), ...holdFor(() => { buzz(10); actions(); }) },
       c.kind === "channel" ? channelAvatar(c) :
         avatar(convTitle(c), convPic(c, peer), { group: c.kind === "group", verified: c.verified, bot: !!peer?.bot, hue: hueOf(c) }),
       h("span", { class: "row-main" },
         h("span", { class: "row-top" }, h("span", { class: "row-title" }, convTitle(c), peer?.bot ? botTag(peer.bot, peer.fpr) : null, c.pinned ? h("span", { class: "pinned-mark", title: t("conv.pinned"), "aria-label": t("conv.pinned") }, icon("pin", "inline")) : null, client.isMuted(c) ? h("span", { class: "muted-mark", title: t("conv.muted"), "aria-label": t("conv.muted") }, icon("bell-off", "inline")) : null), h("span", { class: "row-time" }, fmtWhen(last?.ts || c.created))),
         h("span", { class: "row-bottom" }, h("span", { class: "row-sub" }, ...preview(c)),
           c.mentions ? h("span", { class: "count mention-count", title: t("mention.badge") }, "@") : null,
-          c.unread ? h("span", { class: "count" }, c.unread) : null))));
+          c.unread ? h("span", { class: "count" }, c.unread) : null))), rowMore(actions));
   }
   return [
     h("header", { class: "bar home-bar" },
@@ -1962,23 +1967,23 @@ function renderHome({ archived = false } = {}) {
       : null,
     h("ul", { class: "list" },
       items.map((c) => convRow(c)),
-      pending.map((i) => h("li", {}, h("button", { class: "row muted", onclick: unlessHeld(() => go({ name: "pending", id: i.id })), ...holdFor(() => { buzz(10); openInviteSheet({ invite: i.id }); }) },
+      pending.map((i) => h("li", { class: "has-more" }, h("button", { class: "row muted", onclick: unlessHeld(() => go({ name: "pending", id: i.id })), ...holdFor(() => { buzz(10); openInviteSheet({ invite: i.id }); }) },
         avatar(i.label, null, { pending: true }),
         h("span", { class: "row-main" },
           h("span", { class: "row-top" }, h("span", { class: "row-title" }, i.label || t("default.invitation")), h("span", { class: "row-time" }, fmtWhen(i.created))),
           i.dm ? h("span", { class: "row-sub" }, icon("lock", "inline"), t("dm.waiting", { group: i.dm.group }))
           : i.linkSent === false ? h("span", { class: "row-sub warn" }, icon("triangle-alert", "inline"), t("pending.notSentTitle"))
-            : h("span", { class: "row-sub" }, icon("clock", "inline"), t("home.notOpened")))))),
-      waiting.map((j) => h("li", {}, h("button", { class: "row muted", onclick: unlessHeld(() => go({ name: "join", joinId: j.id })), ...holdFor(() => { buzz(10); openInviteSheet({ join: j.id }); }) },
+            : h("span", { class: "row-sub" }, icon("clock", "inline"), t("home.notOpened")))), rowMore(() => openInviteSheet({ invite: i.id })))),
+      waiting.map((j) => h("li", { class: "has-more" }, h("button", { class: "row muted", onclick: unlessHeld(() => go({ name: "join", joinId: j.id })), ...holdFor(() => { buzz(10); openInviteSheet({ join: j.id }); }) },
         avatar(j.inviterName, j.hello?.a),
         h("span", { class: "row-main" },
           h("span", { class: "row-top" }, h("span", { class: "row-title" }, j.hello?.g ? j.hello.g.name : j.inviterName), h("span", { class: "row-time" }, fmtWhen(j.created))),
-          h("span", { class: "row-sub" }, icon("clock", "inline"), t(j.hello?.g?.ap ? "home.waitingApproval" : "home.waitingFor", { name: j.inviterName })))))),
-      declined.map((j) => h("li", {}, h("button", { class: "row muted", onclick: unlessHeld(() => go({ name: "join", joinId: j.id })), ...holdFor(() => { buzz(10); openInviteSheet({ join: j.id }); }) },
+          h("span", { class: "row-sub" }, icon("clock", "inline"), t(j.hello?.g?.ap ? "home.waitingApproval" : "home.waitingFor", { name: j.inviterName })))), rowMore(() => openInviteSheet({ join: j.id })))),
+      declined.map((j) => h("li", { class: "has-more" }, h("button", { class: "row muted", onclick: unlessHeld(() => go({ name: "join", joinId: j.id })), ...holdFor(() => { buzz(10); openInviteSheet({ join: j.id }); }) },
         avatar(j.inviterName, j.hello?.a),
         h("span", { class: "row-main" },
           h("span", { class: "row-top" }, h("span", { class: "row-title" }, j.hello?.g ? j.hello.g.name : j.inviterName), h("span", { class: "row-time" }, fmtWhen(j.created))),
-          h("span", { class: "row-sub warn" }, icon("triangle-alert", "inline"), t(j.status === "withdrawn" ? "home.withdrawnBy" : "home.declinedBy", { name: j.inviterName })))))),
+          h("span", { class: "row-sub warn" }, icon("triangle-alert", "inline"), t(j.status === "withdrawn" ? "home.withdrawnBy" : "home.declinedBy", { name: j.inviterName })))), rowMore(() => openInviteSheet({ join: j.id })))),
       archivedCount ? h("li", {}, h("button", { class: "row muted archived-row", onclick: () => go({ name: "archived" }) },
         h("span", { class: "avatar archived-icon", "aria-hidden": "true" }, icon("archive")),
         h("span", { class: "row-main" }, h("span", { class: "row-title" }, t("home.archived", { n: archivedCount }))))) : null,
@@ -2248,9 +2253,11 @@ function channelDirRow(x) {
   if (x.folded && !shown) return h("li", {}, h("button", { class: "row channel-dir-fold", onclick: () => {
     (ui.channelDirShow ||= new Set()).add(x.channelId); render();
   } }, icon("eye-off", "inline"), h("span", { class: "row-main" }, h("span", { class: "row-title" }, t("channel.reportedFolded")), h("span", { class: "row-sub" }, t("channel.showAnyway")))));
+  const have = client.channelOfLink(x.link); // already followed: said so, and a tap opens it
   return h("li", { class: "channel-dir-item" },
-    h("button", { class: "row", onclick: () => go({ name: "channelJoin", link: x.link, listing: x }) },
-      channelAvatar(x), h("span", { class: "row-main" }, h("span", { class: "row-top" }, h("span", { class: "row-title" }, x.name)),
+    h("button", { class: "row", onclick: () => go(have ? { name: "chat", id: have.id } : { name: "channelJoin", link: x.link, listing: x }) },
+      channelAvatar(x), h("span", { class: "row-main" }, h("span", { class: "row-top" }, h("span", { class: "row-title" }, x.name),
+        have ? h("span", { class: "row-time channel-have" }, icon("check", "inline"), t(`channel.${have.role}`)) : null),
         x.about ? h("span", { class: "row-sub channel-dir-about" }, x.about) : null)),
     h("button", { type: "button", class: "icon-btn small", "aria-label": t("channel.resultMenu"), title: t("channel.resultMenu"), onclick: () => { ui.channelDirMenu = ui.channelDirMenu === x.id ? null : x.id; render(); } }, icon("ellipsis")));
 }
@@ -2288,10 +2295,16 @@ const CHANNEL_SLOW_MS = 20000; // still looking after this: say what may be wron
 function renderChannelJoin() {
   const raw = view.link || channelHash();
   if (!raw) return go({ name: "home" });
-  if (!ui.channelPeek) {
-    ui.channelPeek = { started: Date.now(), info: null };
-    client.peekChannel(raw).then((p) => { ui.channelPeek.entry = p; render(); }).catch(() => { ui.channelPeek.error = true; render(); });
+  const have = client.channelOfLink(raw);
+  if (have) { // already followed (or one's own): open it, there is nothing to join
+    history.replaceState(null, "", location.pathname);
+    ui.channelPeek = null;
+    return go({ name: "chat", id: have.id });
+  }
+  if (ui.channelPeek?.raw !== raw) { // another channel than the last one looked at
+    ui.channelPeek = { raw, started: Date.now(), info: null };
     const peek = ui.channelPeek;
+    client.peekChannel(raw).then((p) => { peek.entry = p; render(); }).catch(() => { peek.error = true; render(); });
     setTimeout(() => { if (ui.channelPeek === peek && !peek.entry?.info) render(); }, CHANNEL_SLOW_MS + 100);
   }
   const slow = !ui.channelPeek.entry?.info && Date.now() - ui.channelPeek.started > CHANNEL_SLOW_MS;
@@ -4648,7 +4661,7 @@ function newsCard() {
       h("button", { class: "primary", onclick: () => client.setPrefs({ newsSeen: n.id }) }, t("common.ok"))));
 }
 function renderNews() {
-  const follows = client.convs.some((c) => c.kind === "channel" && !c.left && client.channelLink(c.id) === OFFICIAL_CHANNEL);
+  const follows = !!client.channelOfLink(OFFICIAL_CHANNEL);
   return [
     h("header", { class: "bar" }, back(), h("h1", {}, t("news.title"))),
     follows ? null : h("section", { class: "card" },

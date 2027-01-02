@@ -14,7 +14,7 @@ tools/build-site.sh "$WORK"
 # The home page and its languages come from the site's own repository (elixirecho-site/deploy.sh): kept.
 # So are the pictures of blog posts that link here (/blog-images/), uploaded by hand.
 rsync -rlt --delete --chmod=D755,F644 \
-  --filter='P /index.html' --filter='P /site.css' --filter='P /img/' --filter='P /fr/' --filter='P /de/' --filter='P /zh/' --filter='P /blog-images/' \
+  --filter='P /index.html' --filter='P /site.css' --filter='P /img/' --filter='P /fr/' --filter='P /de/' --filter='P /zh/' --filter='P /privacy/' --filter='P /blog-images/' \
   "$WORK/" "$HOST:/var/www/elixirecho/"
 rm -rf "$WORK"
 echo "deployed to https://elixirecho.org/app/"

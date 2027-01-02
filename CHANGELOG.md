@@ -3,6 +3,13 @@
 The main changes, as the app tells them after an update. The full detail is in the commits.
 
 <!-- news -->
+## January 2, 2027
+
+- Searching public channels works every time, and the ones you follow are marked.
+- This list of changes shows again for people who follow a channel.
+- On a computer: a chat's actions, "Delete chat" included, are behind the … button of the list; the buttons of a message can be reached with the keyboard.
+- Accent colours are visible again in Appearance.
+
 ## January 1, 2027
 
 - Photos and files have new servers: one of the two had begun to refuse them.

@@ -6,7 +6,9 @@ import { ml_dsa87 } from "@noble/post-quantum/ml-dsa.js";
 import { schnorr } from "@noble/curves/secp256k1.js";
 import { signEvent } from "../src/nostr.js";
 import { NOTICE_CONTEXT, readNotice } from "../src/notice.js";
-import { NEWS } from "../src/whatsnew.js";
+import { NEWS, OFFICIAL_CHANNEL } from "../src/whatsnew.js";
+import "../src/proto.js"; // before channels.js, which needs it
+import { decodeChannelLink } from "../src/channels.js";
 const APP = Deno.args[0] || "http://127.0.0.1:8800/app/";
 const TEST_RELAY = Deno.env.get("OC_TEST_RELAY");
 const shots = Deno.env.get("NEWS_SHOTS") || "";
@@ -66,6 +68,13 @@ try {
   await wait(`document.querySelectorAll(".news-list li").length >= ${NEWS[0].notes.fr.length}`, "the screen");
   check(!(await has(".tip.news")), "every change, on its own screen");
   await shot("2-screen");
+  // Someone who follows a channel that is not theirs (the screen once failed for them), then the official one.
+  await ev(`(async () => { const c = window.__echo.client; const ch = await c.createChannel("Another"); const x = c.convs.find((y) => y.id === ch.id); x.role = "subscriber"; window.__echo.go({ name: "home" }); window.__echo.go({ name: "news" }); return 1; })()`);
+  await wait(`document.querySelectorAll(".news-list li").length >= ${NEWS[0].notes.fr.length}`, "the screen, with a channel followed");
+  check(await ev(`document.body.innerText.includes(${J(follow)})`), "with another channel followed: the changes show, the official one is still offered");
+  await ev(`(() => { const c = window.__echo.client, x = c.convs.find((y) => y.kind === "channel"); window.wasOwner = x.ownerHash; x.ownerHash = ${J(decodeChannelLink(OFFICIAL_CHANNEL).ownerHash)}; window.__echo.go({ name: "home" }); window.__echo.go({ name: "news" }); return 1; })()`);
+  check((await ev(`document.querySelectorAll(".news-list li").length > 0`)) && !(await ev(`document.body.innerText.includes(${J(follow)})`)), "the official one followed: no longer offered");
+  await ev(`(() => { window.__echo.client.convs.find((y) => y.kind === "channel").ownerHash = window.wasOwner; window.__echo.go({ name: "home" }); window.__echo.go({ name: "news" }); return 1; })()`);
   await click(follow, "main, #app, body");
   await wait(`!!document.querySelector(".view-channelJoin") && window.__echo.client.channelPeeks.size > 0`, "the channel");
   check(true, "the official channel is looked up from there");
